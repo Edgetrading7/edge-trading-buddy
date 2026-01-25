@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  ConnectionStatus,
+  ServerMessage,
+  MarketData,
+  ClientMessage,
+} from '../types/websocket';
+
+const WS_URL = 'ws://localhost:8000/ws';
+const RECONNECT_DELAY_MS = 2000;
+const MAX_RECONNECT_DELAY_MS = 30000;
+const PING_INTERVAL_MS = 15000;
+const PONG_TIMEOUT_MS = 5000;
+
+export interface UseWebSocketReturn {
+  connectionStatus: ConnectionStatus;
+  marketData: MarketData | null;
+  isMockMode: boolean;
+  isTracking: boolean;
+  trackingSymbol: string | null;
+  startTracking: (symbol: string) => void;
+  stopTracking: () => void;
+  error: string | null;
+}
+
+export function useWebSocket(): UseWebSocketReturn {
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
+  const [marketData, setMarketData] = useState<MarketData | null>(null);
+  const [isMockMode, setIsMockMode] = useState(false);
+  const [isTracking, setIsTracking] = useState(false);
+  const [trackingSymbol, setTrackingSymbol] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pongTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectDelayRef = useRef(RECONNECT_DELAY_MS);
+  const isMountedRef = useRef(true);
+
+  const clearTimers = useCallback(() => {
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    if (pingIntervalRef.current) {
+      clearInterval(pingIntervalRef.current);
+      pingIntervalRef.current = null;
+    }
+    if (pongTimeoutRef.current) {
+      clearTimeout(pongTimeoutRef.current);
+      pongTimeoutRef.current = null;
+    }
+  }, []);
+
+  const sendMessage = useCallback((message: ClientMessage) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(message));
+    }
+  }, []);
+
+  const startPingInterval = useCallback(() => {
+    if (pingIntervalRef.current) {
+      clearInterval(pingIntervalRef.current);
+    }
+
+    pingIntervalRef.current = setInterval(() => {
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        sendMessage({ type: 'ping', timestamp: Date.now() });
+
+        // Set timeout waiting for pong
+        if (pongTimeoutRef.current) {
+          clearTimeout(pongTimeoutRef.current);
+        }
+        pongTimeoutRef.current = setTimeout(() => {
+          // No pong received, connection may be stale
+          if (wsRef.current) {
+            wsRef.current.close();
+          }
+        }, PONG_TIMEOUT_MS);
+      }
+    }, PING_INTERVAL_MS);
+  }, [sendMessage]);
+
+  const connect = useCallback(() => {
+    if (!isMountedRef.current) return;
+
+    // Clean up existing connection
+    if (wsRef.current) {
+      wsRef.current.close();
+    }
+    clearTimers();
+
+    setConnectionStatus('connecting');
+    setError(null);
+
+    const ws = new WebSocket(WS_URL);
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      if (!isMountedRef.current) return;
+      setConnectionStatus('connected');
+      reconnectDelayRef.current = RECONNECT_DELAY_MS; // Reset delay on successful connect
+      startPingInterval();
+    };
+
+    ws.onmessage = (event) => {
+      if (!isMountedRef.current) return;
+
+      try {
+        const message: ServerMessage = JSON.parse(event.data);
+
+        switch (message.type) {
+          case 'connection_status':
+            setIsMockMode(message.mock_mode);
+            break;
+
+          case 'market_data':
+            setMarketData(message);
+            break;
+
+          case 'pong':
+            // Clear pong timeout - connection is healthy
+            if (pongTimeoutRef.current) {
+              clearTimeout(pongTimeoutRef.current);
+              pongTimeoutRef.current = null;
+            }
+            break;
+
+          case 'ping':
+            // Server sent a ping, respond with pong-like message
+            // (We use ping from client side, but server may also ping)
+            break;
+
+          case 'tracking_status':
+            setIsTracking(message.tracking);
+            setTrackingSymbol(message.symbol);
+            break;
+
+          case 'error':
+            setError(message.message);
+            break;
+        }
+      } catch (e) {
+        console.error('Failed to parse WebSocket message:', e);
+      }
+    };
+
+    ws.onerror = () => {
+      if (!isMountedRef.current) return;
+      setError('WebSocket connection error');
+    };
+
+    ws.onclose = () => {
+      if (!isMountedRef.current) return;
+
+      clearTimers();
+      setConnectionStatus('reconnecting');
+
+      // Schedule reconnection with exponential backoff
+      reconnectTimeoutRef.current = setTimeout(() => {
+        reconnectDelayRef.current = Math.min(
+          reconnectDelayRef.current * 2,
+          MAX_RECONNECT_DELAY_MS
+        );
+        connect();
+      }, reconnectDelayRef.current);
+    };
+  }, [clearTimers, startPingInterval]);
+
+  // Connect on mount
+  useEffect(() => {
+    isMountedRef.current = true;
+    connect();
+
+    return () => {
+      isMountedRef.current = false;
+      clearTimers();
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+  }, [connect, clearTimers]);
+
+  const startTracking = useCallback(
+    (symbol: string) => {
+      sendMessage({ type: 'start_tracking', symbol: symbol.toUpperCase() });
+    },
+    [sendMessage]
+  );
+
+  const stopTracking = useCallback(() => {
+    sendMessage({ type: 'stop_tracking' });
+    setMarketData(null);
+  }, [sendMessage]);
+
+  return {
+    connectionStatus,
+    marketData,
+    isMockMode,
+    isTracking,
+    trackingSymbol,
+    startTracking,
+    stopTracking,
+    error,
+  };
+}
