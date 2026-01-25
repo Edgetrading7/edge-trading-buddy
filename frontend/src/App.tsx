@@ -4,6 +4,7 @@ import { CurrentPriceDisplay } from './components/CurrentPriceDisplay';
 import { Level2Ladder } from './components/Level2Ladder';
 import { DepthScanner } from './components/DepthScanner';
 import { VwapIndicator } from './components/VwapIndicator';
+import { EmaColumn } from './components/EmaColumn';
 
 function App() {
   const {
@@ -82,6 +83,16 @@ function App() {
                 currentPrice={marketData.current_price}
                 vwap={marketData.indicators.vwap}
               />
+
+              {/* EMA Column Display - shows price relationship to key indicators */}
+              <div className="flex justify-center">
+                <EmaColumn
+                  currentPrice={marketData.current_price}
+                  ema9={marketData.indicators.ema9}
+                  ema20={marketData.indicators.ema20}
+                  vwap={marketData.indicators.vwap}
+                />
+              </div>
             </div>
           ) : (
             <div className="text-gray-500 text-center py-12">
