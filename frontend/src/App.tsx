@@ -3,6 +3,7 @@ import { Header } from './components/Header';
 import { CurrentPriceDisplay } from './components/CurrentPriceDisplay';
 import { Level2Ladder } from './components/Level2Ladder';
 import { DepthScanner } from './components/DepthScanner';
+import { VwapIndicator } from './components/VwapIndicator';
 
 function App() {
   const {
@@ -74,6 +75,12 @@ function App() {
                 bidLevels={marketData.deep_bid_levels}
                 askLevels={marketData.deep_ask_levels}
                 numLevels={50}
+              />
+
+              {/* VWAP Indicator - below depth scanner */}
+              <VwapIndicator
+                currentPrice={marketData.current_price}
+                vwap={marketData.indicators.vwap}
               />
             </div>
           ) : (
