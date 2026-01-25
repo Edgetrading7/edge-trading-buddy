@@ -1,5 +1,6 @@
 import { useWebSocket } from './hooks/useWebSocket';
 import { Header } from './components/Header';
+import { CurrentPriceDisplay } from './components/CurrentPriceDisplay';
 
 function App() {
   const {
@@ -34,15 +35,22 @@ function App() {
         <div className="w-full">
           {marketData ? (
             <div className="space-y-4">
-              {/* Price display placeholder - will be implemented in US-014 */}
-              <div className="bg-gray-900 rounded p-4">
-                <p className="text-gray-400 text-sm mb-2">
+              {/* Symbol tracking indicator */}
+              <div className="text-center">
+                <p className="text-gray-400 text-sm">
                   Tracking: {marketData.symbol}
                 </p>
-                <p className="text-green-500 text-2xl font-mono">
-                  ${marketData.current_price.toFixed(2)}
-                </p>
-                <p className="text-gray-400 text-sm mt-2">
+              </div>
+
+              {/* Current price display with momentum chevrons */}
+              <CurrentPriceDisplay
+                price={marketData.current_price}
+                momentum={marketData.momentum}
+              />
+
+              {/* Bid/Ask/Spread info */}
+              <div className="text-center">
+                <p className="text-gray-400 text-sm">
                   Bid: ${marketData.bid_price.toFixed(2)} |
                   Ask: ${marketData.ask_price.toFixed(2)} |
                   Spread: ${marketData.spread.toFixed(3)}
