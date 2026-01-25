@@ -114,6 +114,9 @@ function LevelBar({ level, heightPercent, side, isAlternate }: LevelBarProps) {
 
 /**
  * Spread H indicator component
+ * Displays an H-shaped indicator between bid and ask prices
+ * Width reflects spread size (wider spread = wider H)
+ * Yellow/gold color for visibility
  */
 interface SpreadIndicatorProps {
   bidPrice: number;
@@ -122,65 +125,71 @@ interface SpreadIndicatorProps {
 }
 
 function SpreadIndicator({ bidPrice, askPrice, spread }: SpreadIndicatorProps) {
-  // H width scales with spread - min 20px, max 60px
-  const hWidth = Math.min(Math.max(spread * 200, 20), 60);
+  // H width scales with spread - min 24px, max 80px
+  // This provides visual feedback about spread magnitude
+  const hWidth = Math.min(Math.max(spread * 300, 24), 80);
+  const svgHeight = 48;
+  const strokeWidth = 4;
 
   return (
-    <div className="flex flex-col items-center justify-end px-2 min-w-[100px]">
-      {/* H indicator above prices */}
-      <div className="h-24 flex items-end pb-2">
+    <div className="flex flex-col items-center justify-end px-3 min-w-[120px]">
+      {/* H indicator positioned above prices */}
+      <div className="h-24 flex items-end pb-1">
         <div className="flex flex-col items-center">
-          {/* H shape */}
+          {/* H shape - two vertical legs with horizontal crossbar */}
           <svg
             width={hWidth}
-            height="40"
-            viewBox={`0 0 ${hWidth} 40`}
-            className="text-yellow-500"
+            height={svgHeight}
+            viewBox={`0 0 ${hWidth} ${svgHeight}`}
+            className="text-yellow-500 drop-shadow-[0_0_4px_rgba(234,179,8,0.6)]"
           >
             {/* Left vertical leg */}
             <line
-              x1="4"
+              x1={strokeWidth / 2}
               y1="0"
-              x2="4"
-              y2="40"
+              x2={strokeWidth / 2}
+              y2={svgHeight}
               stroke="currentColor"
-              strokeWidth="3"
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
             />
             {/* Right vertical leg */}
             <line
-              x1={hWidth - 4}
+              x1={hWidth - strokeWidth / 2}
               y1="0"
-              x2={hWidth - 4}
-              y2="40"
+              x2={hWidth - strokeWidth / 2}
+              y2={svgHeight}
               stroke="currentColor"
-              strokeWidth="3"
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
             />
             {/* Horizontal crossbar */}
             <line
-              x1="4"
-              y1="20"
-              x2={hWidth - 4}
-              y2="20"
+              x1={strokeWidth / 2}
+              y1={svgHeight / 2}
+              x2={hWidth - strokeWidth / 2}
+              y2={svgHeight / 2}
               stroke="currentColor"
-              strokeWidth="3"
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
             />
           </svg>
         </div>
       </div>
 
-      {/* Bid and Ask prices */}
+      {/* Bid and Ask prices side by side */}
       <div className="flex items-center gap-2 mt-1">
-        <span className="text-green-500 text-sm font-mono">
+        <span className="text-green-500 text-sm font-mono font-semibold">
           ${bidPrice.toFixed(2)}
         </span>
-        <span className="text-gray-600">|</span>
-        <span className="text-red-500 text-sm font-mono">
+        <span className="text-gray-500 text-xs">|</span>
+        <span className="text-red-500 text-sm font-mono font-semibold">
           ${askPrice.toFixed(2)}
         </span>
       </div>
 
-      {/* Spread value */}
-      <div className="text-yellow-500 text-xs">
+      {/* Spread value in dollars below */}
+      <div className="text-yellow-500 text-sm font-mono font-semibold mt-0.5">
         ${spread.toFixed(3)}
       </div>
     </div>
