@@ -2,6 +2,7 @@ import { useWebSocket } from './hooks/useWebSocket';
 import { Header } from './components/Header';
 import { CurrentPriceDisplay } from './components/CurrentPriceDisplay';
 import { Level2Ladder } from './components/Level2Ladder';
+import { DepthScanner } from './components/DepthScanner';
 
 function App() {
   const {
@@ -66,6 +67,13 @@ function App() {
                 askPrice={marketData.ask_price}
                 spread={marketData.spread}
                 numLevels={15}
+              />
+
+              {/* Depth Scanner - deeper order book view */}
+              <DepthScanner
+                bidLevels={marketData.deep_bid_levels}
+                askLevels={marketData.deep_ask_levels}
+                numLevels={50}
               />
             </div>
           ) : (
