@@ -1,6 +1,7 @@
 import { useWebSocket } from './hooks/useWebSocket';
 import { Header } from './components/Header';
 import { CurrentPriceDisplay } from './components/CurrentPriceDisplay';
+import { Level2Ladder } from './components/Level2Ladder';
 
 function App() {
   const {
@@ -57,10 +58,15 @@ function App() {
                 </p>
               </div>
 
-              {/* Placeholder for future components */}
-              <div className="text-gray-500 text-center py-8">
-                Level 2 Ladder and other components coming soon...
-              </div>
+              {/* Main Level 2 Ladder */}
+              <Level2Ladder
+                bidLevels={marketData.bid_levels}
+                askLevels={marketData.ask_levels}
+                bidPrice={marketData.bid_price}
+                askPrice={marketData.ask_price}
+                spread={marketData.spread}
+                numLevels={15}
+              />
             </div>
           ) : (
             <div className="text-gray-500 text-center py-12">

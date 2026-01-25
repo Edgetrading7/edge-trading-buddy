@@ -1,0 +1,256 @@
+import { Level2Entry } from '../types/websocket';
+import { useMemo } from 'react';
+
+interface Level2LadderProps {
+  bidLevels: Level2Entry[];
+  askLevels: Level2Entry[];
+  bidPrice: number;
+  askPrice: number;
+  spread: number;
+  numLevels?: number;
+}
+
+/**
+ * Determines if a price is a whole or half dollar (e.g., $5.00, $5.50)
+ */
+function isWholeOrHalfDollar(price: number): boolean {
+  const cents = Math.round((price % 1) * 100);
+  return cents === 0 || cents === 50;
+}
+
+/**
+ * Formats volume in thousands (e.g., 12000 -> "12")
+ */
+function formatVolume(size: number): string {
+  return Math.round(size / 1000).toString();
+}
+
+/**
+ * Determines the size tier for color saturation and effects
+ * Returns: 'normal' (<10k), 'large' (10k-20k), 'huge' (>20k)
+ */
+function getSizeTier(size: number): 'normal' | 'large' | 'huge' {
+  if (size >= 20000) return 'huge';
+  if (size >= 10000) return 'large';
+  return 'normal';
+}
+
+/**
+ * Single bar component for a bid or ask level
+ */
+interface LevelBarProps {
+  level: Level2Entry;
+  heightPercent: number;
+  side: 'bid' | 'ask';
+  isAlternate: boolean;
+}
+
+function LevelBar({ level, heightPercent, side, isAlternate }: LevelBarProps) {
+  const sizeTier = getSizeTier(level.size);
+  const isBold = isWholeOrHalfDollar(level.price);
+
+  // Color saturation based on size tier
+  let colorClass: string;
+  let glowClass = '';
+  let pulseClass = '';
+
+  if (side === 'bid') {
+    switch (sizeTier) {
+      case 'huge':
+        colorClass = 'bg-green-400';
+        glowClass = 'shadow-[0_0_12px_rgba(74,222,128,0.8)]';
+        pulseClass = 'animate-pulse';
+        break;
+      case 'large':
+        colorClass = 'bg-green-500';
+        pulseClass = 'animate-pulse';
+        break;
+      default:
+        colorClass = 'bg-green-700';
+    }
+  } else {
+    switch (sizeTier) {
+      case 'huge':
+        colorClass = 'bg-red-400';
+        glowClass = 'shadow-[0_0_12px_rgba(248,113,113,0.8)]';
+        pulseClass = 'animate-pulse';
+        break;
+      case 'large':
+        colorClass = 'bg-red-500';
+        pulseClass = 'animate-pulse';
+        break;
+      default:
+        colorClass = 'bg-red-700';
+    }
+  }
+
+  // Alternating gray shades for price labels
+  const priceColorClass = isAlternate ? 'text-gray-400' : 'text-gray-500';
+
+  return (
+    <div className="flex flex-col items-center flex-1 min-w-0">
+      {/* Bar container with fixed height */}
+      <div className="h-24 w-full flex items-end justify-center px-0.5">
+        <div
+          className={`w-full ${colorClass} ${glowClass} ${pulseClass} rounded-t transition-all duration-150`}
+          style={{ height: `${Math.max(heightPercent, 5)}%` }}
+        />
+      </div>
+
+      {/* Price label */}
+      <div
+        className={`text-xs mt-1 truncate w-full text-center ${priceColorClass} ${isBold ? 'font-bold' : ''}`}
+      >
+        ${level.price.toFixed(2)}
+      </div>
+
+      {/* Volume label */}
+      <div className={`text-xs ${priceColorClass}`}>
+        {formatVolume(level.size)}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Spread H indicator component
+ */
+interface SpreadIndicatorProps {
+  bidPrice: number;
+  askPrice: number;
+  spread: number;
+}
+
+function SpreadIndicator({ bidPrice, askPrice, spread }: SpreadIndicatorProps) {
+  // H width scales with spread - min 20px, max 60px
+  const hWidth = Math.min(Math.max(spread * 200, 20), 60);
+
+  return (
+    <div className="flex flex-col items-center justify-end px-2 min-w-[100px]">
+      {/* H indicator above prices */}
+      <div className="h-24 flex items-end pb-2">
+        <div className="flex flex-col items-center">
+          {/* H shape */}
+          <svg
+            width={hWidth}
+            height="40"
+            viewBox={`0 0 ${hWidth} 40`}
+            className="text-yellow-500"
+          >
+            {/* Left vertical leg */}
+            <line
+              x1="4"
+              y1="0"
+              x2="4"
+              y2="40"
+              stroke="currentColor"
+              strokeWidth="3"
+            />
+            {/* Right vertical leg */}
+            <line
+              x1={hWidth - 4}
+              y1="0"
+              x2={hWidth - 4}
+              y2="40"
+              stroke="currentColor"
+              strokeWidth="3"
+            />
+            {/* Horizontal crossbar */}
+            <line
+              x1="4"
+              y1="20"
+              x2={hWidth - 4}
+              y2="20"
+              stroke="currentColor"
+              strokeWidth="3"
+            />
+          </svg>
+        </div>
+      </div>
+
+      {/* Bid and Ask prices */}
+      <div className="flex items-center gap-2 mt-1">
+        <span className="text-green-500 text-sm font-mono">
+          ${bidPrice.toFixed(2)}
+        </span>
+        <span className="text-gray-600">|</span>
+        <span className="text-red-500 text-sm font-mono">
+          ${askPrice.toFixed(2)}
+        </span>
+      </div>
+
+      {/* Spread value */}
+      <div className="text-yellow-500 text-xs">
+        ${spread.toFixed(3)}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Main Level 2 Ladder component
+ * Displays bid/ask levels as horizontal histogram with center spread indicator
+ */
+export function Level2Ladder({
+  bidLevels,
+  askLevels,
+  bidPrice,
+  askPrice,
+  spread,
+  numLevels = 15,
+}: Level2LadderProps) {
+  // Slice to configured number of levels
+  const displayBidLevels = bidLevels.slice(0, numLevels);
+  const displayAskLevels = askLevels.slice(0, numLevels);
+
+  // Calculate max volume for height scaling
+  const maxVolume = useMemo(() => {
+    const allVolumes = [
+      ...displayBidLevels.map((l) => l.size),
+      ...displayAskLevels.map((l) => l.size),
+    ];
+    return Math.max(...allVolumes, 1);
+  }, [displayBidLevels, displayAskLevels]);
+
+  // Reverse bid levels so closest to center is on the right side of bid section
+  const reversedBidLevels = [...displayBidLevels].reverse();
+
+  return (
+    <div className="w-full bg-gray-900 rounded-lg p-4">
+      <div className="flex items-end justify-center">
+        {/* Bid levels (green) - furthest from center on left, closest on right */}
+        <div className="flex-1 flex items-end">
+          {reversedBidLevels.map((level, index) => (
+            <LevelBar
+              key={`bid-${level.price}-${index}`}
+              level={level}
+              heightPercent={(level.size / maxVolume) * 100}
+              side="bid"
+              isAlternate={index % 2 === 1}
+            />
+          ))}
+        </div>
+
+        {/* Center spread indicator */}
+        <SpreadIndicator
+          bidPrice={bidPrice}
+          askPrice={askPrice}
+          spread={spread}
+        />
+
+        {/* Ask levels (red) - closest to center on left, furthest on right */}
+        <div className="flex-1 flex items-end">
+          {displayAskLevels.map((level, index) => (
+            <LevelBar
+              key={`ask-${level.price}-${index}`}
+              level={level}
+              heightPercent={(level.size / maxVolume) * 100}
+              side="ask"
+              isAlternate={index % 2 === 1}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
