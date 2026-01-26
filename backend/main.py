@@ -469,6 +469,34 @@ class ConnectionManager:
                 risk_per_share=risk_per_share,
             )
 
+    def update_momentum_thresholds(
+        self,
+        threshold1: float = 1.0,
+        threshold2: float = 3.0,
+        threshold3: float = 5.0,
+    ) -> None:
+        """Update momentum velocity thresholds for chevron count."""
+        if self._momentum_calculator:
+            self._momentum_calculator.set_velocity_thresholds(
+                threshold1=threshold1,
+                threshold2=threshold2,
+                threshold3=threshold3,
+            )
+
+    def get_momentum_config(self) -> dict[str, float]:
+        """Get current momentum configuration."""
+        if self._momentum_calculator:
+            return {
+                "velocity_threshold_1": self._momentum_calculator.config.velocity_threshold_1,
+                "velocity_threshold_2": self._momentum_calculator.config.velocity_threshold_2,
+                "velocity_threshold_3": self._momentum_calculator.config.velocity_threshold_3,
+            }
+        return {
+            "velocity_threshold_1": 1.0,
+            "velocity_threshold_2": 3.0,
+            "velocity_threshold_3": 5.0,
+        }
+
     async def check_price_crossings(self, current_price: float) -> None:
         """Check for price crossing alerts."""
         if self._price_crossing_detector:
@@ -614,6 +642,7 @@ async def shutdown_event() -> None:
 #   - stacked_wall_alert: { type: "stacked_wall_alert", symbol: string, has_bid_stack: bool, has_ask_stack: bool, ... }
 #   - stacked_wall_config: { type: "stacked_wall_config", min_consecutive_levels: int, volume_growth_ratio: float, min_volume_threshold: int }
 #   - price_crossing_alert: { type: "price_crossing_alert", symbol: string, level: string, level_price: float, current_price: float, direction: string, message: string }
+#   - momentum_config: { type: "momentum_config", velocity_threshold_1: float, velocity_threshold_2: float, velocity_threshold_3: float }
 #
 # Inbound (client -> server):
 #   - ping: { type: "ping", timestamp: number }
@@ -623,6 +652,7 @@ async def shutdown_event() -> None:
 #   - update_large_order_config: { type: "update_large_order_config", large_threshold: int, huge_threshold: int }
 #   - update_stacked_wall_config: { type: "update_stacked_wall_config", min_consecutive_levels: int, volume_growth_ratio: float, min_volume_threshold: int }
 #   - update_price_levels: { type: "update_price_levels", stop_loss: float, actual_entry: float, risk_per_share: float }
+#   - update_momentum_config: { type: "update_momentum_config", threshold1: float, threshold2: float, threshold3: float }
 
 
 @app.websocket("/ws")
@@ -747,6 +777,25 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                         stop_loss=stop_loss,
                         actual_entry=actual_entry,
                         risk_per_share=risk_per_share,
+                    )
+
+                elif msg_type == "update_momentum_config":
+                    # Update momentum velocity thresholds
+                    threshold1 = message.get("threshold1", 1.0)
+                    threshold2 = message.get("threshold2", 3.0)
+                    threshold3 = message.get("threshold3", 5.0)
+                    manager.update_momentum_thresholds(
+                        threshold1=threshold1,
+                        threshold2=threshold2,
+                        threshold3=threshold3,
+                    )
+                    # Send confirmation with current config
+                    await manager.send_personal_message(
+                        {
+                            "type": "momentum_config",
+                            **manager.get_momentum_config(),
+                        },
+                        websocket,
                     )
 
             except asyncio.TimeoutError:

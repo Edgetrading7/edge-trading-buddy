@@ -106,6 +106,14 @@ export interface PriceLevelsConfig {
   risk_per_share: number;
 }
 
+// Momentum configuration
+export interface MomentumConfig {
+  type: 'momentum_config';
+  velocity_threshold_1: number;
+  velocity_threshold_2: number;
+  velocity_threshold_3: number;
+}
+
 // Full market data snapshot
 export interface MarketData {
   type: 'market_data';
@@ -163,7 +171,8 @@ export type ServerMessage =
   | LargeOrderConfig
   | StackedWallAlert
   | StackedWallConfig
-  | PriceCrossingAlert;
+  | PriceCrossingAlert
+  | MomentumConfig;
 
 // Client -> Server messages
 export interface StartTrackingMessage {
@@ -200,6 +209,13 @@ export interface UpdatePriceLevelsMessage {
   risk_per_share: number;
 }
 
+export interface UpdateMomentumConfigMessage {
+  type: 'update_momentum_config';
+  threshold1: number;
+  threshold2: number;
+  threshold3: number;
+}
+
 // Union type for all client messages
 export type ClientMessage =
   | StartTrackingMessage
@@ -207,4 +223,5 @@ export type ClientMessage =
   | ClientPingMessage
   | UpdateLargeOrderConfigMessage
   | UpdateStackedWallConfigMessage
-  | UpdatePriceLevelsMessage;
+  | UpdatePriceLevelsMessage
+  | UpdateMomentumConfigMessage;

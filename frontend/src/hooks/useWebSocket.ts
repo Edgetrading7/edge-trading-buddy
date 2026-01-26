@@ -32,6 +32,8 @@ export interface UseWebSocketReturn {
   updateStackedWallConfig: (minLevels: number, growthRatio: number, minVolume: number) => void;
   priceCrossingAlert: PriceCrossingAlert | null;
   updatePriceLevels: (stopLoss: number, actualEntry: number, riskPerShare: number) => void;
+  momentumConfig: { threshold1: number; threshold2: number; threshold3: number };
+  updateMomentumConfig: (threshold1: number, threshold2: number, threshold3: number) => void;
 }
 
 export function useWebSocket(): UseWebSocketReturn {
@@ -53,6 +55,11 @@ export function useWebSocket(): UseWebSocketReturn {
     minVolume: 5000,
   });
   const [priceCrossingAlert, setPriceCrossingAlert] = useState<PriceCrossingAlert | null>(null);
+  const [momentumConfig, setMomentumConfig] = useState({
+    threshold1: 1.0,
+    threshold2: 3.0,
+    threshold3: 5.0,
+  });
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -190,6 +197,14 @@ export function useWebSocket(): UseWebSocketReturn {
           case 'price_crossing_alert':
             setPriceCrossingAlert(message);
             break;
+
+          case 'momentum_config':
+            setMomentumConfig({
+              threshold1: message.velocity_threshold_1,
+              threshold2: message.velocity_threshold_2,
+              threshold3: message.velocity_threshold_3,
+            });
+            break;
         }
       } catch (e) {
         console.error('Failed to parse WebSocket message:', e);
@@ -287,6 +302,20 @@ export function useWebSocket(): UseWebSocketReturn {
     [sendMessage]
   );
 
+  const updateMomentumConfig = useCallback(
+    (threshold1: number, threshold2: number, threshold3: number) => {
+      sendMessage({
+        type: 'update_momentum_config',
+        threshold1,
+        threshold2,
+        threshold3,
+      });
+      // Optimistically update local state
+      setMomentumConfig({ threshold1, threshold2, threshold3 });
+    },
+    [sendMessage]
+  );
+
   return {
     connectionStatus,
     marketData,
@@ -304,5 +333,7 @@ export function useWebSocket(): UseWebSocketReturn {
     updateStackedWallConfig,
     priceCrossingAlert,
     updatePriceLevels,
+    momentumConfig,
+    updateMomentumConfig,
   };
 }

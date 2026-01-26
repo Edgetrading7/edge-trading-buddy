@@ -10,7 +10,7 @@ import { PositionCalculator } from './components/PositionCalculator';
 import { ReferenceData } from './components/ReferenceData';
 import { TradingViewPlaceholder } from './components/TradingViewPlaceholder';
 import { Legend } from './components/Legend';
-import { LargeOrderSettings } from './components/LargeOrderSettings';
+import { AlertSettings } from './components/AlertSettings';
 import { AlertBanner } from './components/AlertBanner';
 import { PriceCrossingAlertBanner } from './components/PriceCrossingAlertBanner';
 import { AudioControls } from './components/AudioControls';
@@ -29,8 +29,12 @@ function App() {
     largeOrderThresholds,
     updateLargeOrderThresholds,
     stackedWallAlert,
+    stackedWallConfig,
+    updateStackedWallConfig,
     priceCrossingAlert,
     updatePriceLevels,
+    momentumConfig,
+    updateMomentumConfig,
   } = useWebSocket();
 
   // Audio alerts
@@ -60,9 +64,13 @@ function App() {
             onToggleMute={() => audioAlerts.setMuted(!audioAlerts.isMuted)}
             onVolumeChange={audioAlerts.setVolume}
           />
-          <LargeOrderSettings
-            currentThresholds={largeOrderThresholds}
-            onUpdateThresholds={updateLargeOrderThresholds}
+          <AlertSettings
+            largeOrderThresholds={largeOrderThresholds}
+            onUpdateLargeOrderThresholds={updateLargeOrderThresholds}
+            stackedWallConfig={stackedWallConfig}
+            onUpdateStackedWallConfig={updateStackedWallConfig}
+            momentumConfig={momentumConfig}
+            onUpdateMomentumConfig={updateMomentumConfig}
           />
         </div>
 
