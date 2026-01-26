@@ -1,3 +1,5 @@
+import { memo } from 'react';
+
 interface EmaColumnProps {
   currentPrice: number;
   ema9: number;
@@ -16,7 +18,7 @@ interface IndicatorRowProps {
  * Individual indicator row within the EMA column.
  * Displays label, value, and color coding based on price relationship.
  */
-function IndicatorRow({ label, value, isAbovePrice, isCurrentPrice = false }: IndicatorRowProps) {
+const IndicatorRow = memo(function IndicatorRow({ label, value, isAbovePrice, isCurrentPrice = false }: IndicatorRowProps) {
   // Current price uses neutral gray, others use green/red based on price position
   const colorClass = isCurrentPrice
     ? 'text-gray-200'
@@ -44,7 +46,7 @@ function IndicatorRow({ label, value, isAbovePrice, isCurrentPrice = false }: In
       </span>
     </div>
   );
-}
+});
 
 /**
  * EMA Column Display component.
@@ -52,7 +54,7 @@ function IndicatorRow({ label, value, isAbovePrice, isCurrentPrice = false }: In
  * Color coding shows relationship between current price and each indicator.
  * EMA9, EMA20, and VWAP values are from previous candle close.
  */
-export function EmaColumn({ currentPrice, ema9, ema20, vwap }: EmaColumnProps) {
+export const EmaColumn = memo(function EmaColumn({ currentPrice, ema9, ema20, vwap }: EmaColumnProps) {
   return (
     <div className="flex flex-col gap-1 w-48">
       {/* Header */}
@@ -95,4 +97,4 @@ export function EmaColumn({ currentPrice, ema9, ema20, vwap }: EmaColumnProps) {
       </div>
     </div>
   );
-}
+});

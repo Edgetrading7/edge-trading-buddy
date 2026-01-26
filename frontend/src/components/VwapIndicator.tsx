@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ArrowUp, ArrowDown } from 'lucide-react';
 
 interface VwapIndicatorProps {
@@ -10,7 +11,7 @@ interface VwapIndicatorProps {
  * Displays VWAP value, percentage distance from current price,
  * and directional arrow showing if price is above or below VWAP.
  */
-export function VwapIndicator({ currentPrice, vwap }: VwapIndicatorProps) {
+export const VwapIndicator = memo(function VwapIndicator({ currentPrice, vwap }: VwapIndicatorProps) {
   // Calculate percentage distance from VWAP
   const percentDistance = ((currentPrice - vwap) / vwap) * 100;
   const isAboveVwap = currentPrice >= vwap;
@@ -48,4 +49,4 @@ export function VwapIndicator({ currentPrice, vwap }: VwapIndicatorProps) {
       </div>
     </div>
   );
-}
+});

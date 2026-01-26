@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { MomentumData } from '../types/websocket';
 
 interface CurrentPriceDisplayProps {
@@ -10,7 +11,7 @@ interface CurrentPriceDisplayProps {
  * - Bullish: >>> pointing right (smallest outside, largest adjacent to price)
  * - Bearish: <<< pointing left (smallest outside, largest adjacent to price)
  */
-function MomentumChevrons({ momentum }: { momentum: MomentumData }) {
+const MomentumChevrons = memo(function MomentumChevrons({ momentum }: { momentum: MomentumData }) {
   const { direction, strength } = momentum;
   const isBullish = direction === 'bullish';
 
@@ -55,13 +56,13 @@ function MomentumChevrons({ momentum }: { momentum: MomentumData }) {
       ))}
     </div>
   );
-}
+});
 
 /**
  * Current price display with momentum chevrons.
  * Shows the current price large and centered with momentum indicators above.
  */
-export function CurrentPriceDisplay({ price, momentum }: CurrentPriceDisplayProps) {
+export const CurrentPriceDisplay = memo(function CurrentPriceDisplay({ price, momentum }: CurrentPriceDisplayProps) {
   const isBullish = momentum.direction === 'bullish';
   const colorClass = isBullish ? 'text-green-500' : 'text-red-500';
   const glowClass = isBullish
@@ -82,4 +83,4 @@ export function CurrentPriceDisplay({ price, momentum }: CurrentPriceDisplayProp
       </div>
     </div>
   );
-}
+});

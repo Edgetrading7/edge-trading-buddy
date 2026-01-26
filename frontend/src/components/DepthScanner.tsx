@@ -1,5 +1,5 @@
 import { Level2Entry } from '../types/websocket';
-import { useMemo } from 'react';
+import { useMemo, memo } from 'react';
 
 interface DepthScannerProps {
   bidLevels: Level2Entry[];
@@ -35,7 +35,7 @@ interface DepthBarProps {
   side: 'bid' | 'ask';
 }
 
-function DepthBar({ level, heightPercent, side }: DepthBarProps) {
+const DepthBar = memo(function DepthBar({ level, heightPercent, side }: DepthBarProps) {
   const sizeTier = getSizeTier(level.size);
   const isMarkerLevel = isWholeOrHalfDollar(level.price);
 
@@ -85,7 +85,7 @@ function DepthBar({ level, heightPercent, side }: DepthBarProps) {
       )}
     </div>
   );
-}
+});
 
 /**
  * Depth Scanner component
@@ -93,14 +93,20 @@ function DepthBar({ level, heightPercent, side }: DepthBarProps) {
  * Visual only - no price or volume labels
  * Half height of main ladder
  */
-export function DepthScanner({
+export const DepthScanner = memo(function DepthScanner({
   bidLevels,
   askLevels,
   numLevels = 50,
 }: DepthScannerProps) {
-  // Slice to configured number of levels
-  const displayBidLevels = bidLevels.slice(0, numLevels);
-  const displayAskLevels = askLevels.slice(0, numLevels);
+  // Memoize sliced levels to avoid recalculating on every render
+  const displayBidLevels = useMemo(
+    () => bidLevels.slice(0, numLevels),
+    [bidLevels, numLevels]
+  );
+  const displayAskLevels = useMemo(
+    () => askLevels.slice(0, numLevels),
+    [askLevels, numLevels]
+  );
 
   // Calculate max volume for height scaling
   const maxVolume = useMemo(() => {
@@ -112,7 +118,10 @@ export function DepthScanner({
   }, [displayBidLevels, displayAskLevels]);
 
   // Reverse bid levels so closest to center is on the right side of bid section
-  const reversedBidLevels = [...displayBidLevels].reverse();
+  const reversedBidLevels = useMemo(
+    () => [...displayBidLevels].reverse(),
+    [displayBidLevels]
+  );
 
   return (
     <div className="w-full bg-gray-900 rounded-lg p-4">
@@ -153,4 +162,4 @@ export function DepthScanner({
       </div>
     </div>
   );
-}
+});

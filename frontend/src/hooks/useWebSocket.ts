@@ -16,6 +16,8 @@ const RECONNECT_DELAY_MS = 2000;
 const MAX_RECONNECT_DELAY_MS = 30000;
 const PING_INTERVAL_MS = 15000;
 const PONG_TIMEOUT_MS = 5000;
+// Throttle market data updates to 4 Hz (250ms) to prevent UI flooding
+const MARKET_DATA_THROTTLE_MS = 250;
 
 export interface UseWebSocketReturn {
   connectionStatus: ConnectionStatus;
@@ -81,6 +83,10 @@ export function useWebSocket(): UseWebSocketReturn {
   const pongTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectDelayRef = useRef(RECONNECT_DELAY_MS);
   const isMountedRef = useRef(true);
+  // Throttling refs for market data updates
+  const lastMarketDataUpdateRef = useRef<number>(0);
+  const pendingMarketDataRef = useRef<MarketData | null>(null);
+  const marketDataThrottleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearTimers = useCallback(() => {
     if (reconnectTimeoutRef.current) {
@@ -94,6 +100,38 @@ export function useWebSocket(): UseWebSocketReturn {
     if (pongTimeoutRef.current) {
       clearTimeout(pongTimeoutRef.current);
       pongTimeoutRef.current = null;
+    }
+    if (marketDataThrottleTimeoutRef.current) {
+      clearTimeout(marketDataThrottleTimeoutRef.current);
+      marketDataThrottleTimeoutRef.current = null;
+    }
+  }, []);
+
+  // Throttled market data update to prevent UI flooding (4 Hz minimum)
+  const updateMarketDataThrottled = useCallback((data: MarketData) => {
+    const now = Date.now();
+    const timeSinceLastUpdate = now - lastMarketDataUpdateRef.current;
+
+    if (timeSinceLastUpdate >= MARKET_DATA_THROTTLE_MS) {
+      // Enough time has passed, update immediately
+      lastMarketDataUpdateRef.current = now;
+      setMarketData(data);
+      pendingMarketDataRef.current = null;
+    } else {
+      // Store pending data and schedule update
+      pendingMarketDataRef.current = data;
+
+      if (!marketDataThrottleTimeoutRef.current) {
+        const remainingTime = MARKET_DATA_THROTTLE_MS - timeSinceLastUpdate;
+        marketDataThrottleTimeoutRef.current = setTimeout(() => {
+          marketDataThrottleTimeoutRef.current = null;
+          if (pendingMarketDataRef.current && isMountedRef.current) {
+            lastMarketDataUpdateRef.current = Date.now();
+            setMarketData(pendingMarketDataRef.current);
+            pendingMarketDataRef.current = null;
+          }
+        }, remainingTime);
+      }
     }
   }, []);
 
@@ -160,7 +198,7 @@ export function useWebSocket(): UseWebSocketReturn {
             break;
 
           case 'market_data':
-            setMarketData(message);
+            updateMarketDataThrottled(message);
             break;
 
           case 'pong':
@@ -277,7 +315,7 @@ export function useWebSocket(): UseWebSocketReturn {
         connect();
       }, reconnectDelayRef.current);
     };
-  }, [clearTimers, startPingInterval]);
+  }, [clearTimers, startPingInterval, updateMarketDataThrottled]);
 
   // Connect on mount
   useEffect(() => {

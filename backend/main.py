@@ -11,6 +11,12 @@ from typing import Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+# Performance constants
+# Update interval for mock data streaming (250ms = 4 Hz for smooth updates)
+MOCK_DATA_UPDATE_INTERVAL = 0.25
+# Minimum interval between broadcasts to prevent flooding
+MIN_BROADCAST_INTERVAL = 0.05
+
 from mock_data import (
     MockDataGenerator,
     MockMarketData,
@@ -116,6 +122,10 @@ class ConnectionManager:
         # Use persisted settings for ladder rows
         self._main_num_rows: int = self._settings.settings.main_ladder_levels
         self._deep_num_rows: int = self._settings.settings.depth_scanner_levels
+        # Throttling for broadcasts to prevent flooding
+        self._last_broadcast_times: dict[str, float] = {}
+        # Cached mock depth data to avoid recreating on every generate_market_data call
+        self._cached_mock_depth: MarketDepthData | None = None
 
     async def connect(self, websocket: WebSocket) -> None:
         """Accept and register a new WebSocket connection."""
@@ -140,6 +150,23 @@ class ConnectionManager:
                 await connection.send_json(message)
             except Exception:
                 pass
+
+    async def broadcast_throttled(
+        self, message: dict[str, Any], message_type: str, min_interval: float = MIN_BROADCAST_INTERVAL
+    ) -> bool:
+        """
+        Broadcast a message with throttling to prevent flooding.
+        Returns True if message was sent, False if throttled.
+        """
+        now = time.time()
+        last_time = self._last_broadcast_times.get(message_type, 0)
+
+        if now - last_time < min_interval:
+            return False
+
+        self._last_broadcast_times[message_type] = now
+        await self.broadcast(message)
+        return True
 
     async def _on_ibkr_status_change(
         self, status: ConnectionStatus, message: str | None
@@ -553,6 +580,28 @@ class ConnectionManager:
         """Get the currently tracked symbol."""
         return self._tracking_symbol
 
+    def _create_mock_depth_data(self, snapshot: MockMarketData) -> MarketDepthData:
+        """Convert mock snapshot to MarketDepthData format efficiently."""
+        return MarketDepthData(
+            symbol=snapshot.symbol,
+            bid_levels=[
+                Level2Entry(price=lvl.price, size=lvl.size)
+                for lvl in snapshot.bid_levels
+            ],
+            ask_levels=[
+                Level2Entry(price=lvl.price, size=lvl.size)
+                for lvl in snapshot.ask_levels
+            ],
+            deep_bid_levels=[
+                Level2Entry(price=lvl.price, size=lvl.size)
+                for lvl in snapshot.deep_bid_levels
+            ],
+            deep_ask_levels=[
+                Level2Entry(price=lvl.price, size=lvl.size)
+                for lvl in snapshot.deep_ask_levels
+            ],
+        )
+
     async def generate_market_data(self) -> dict[str, Any] | None:
         """Generate market data snapshot."""
         if not self._is_tracking or not self._tracking_symbol:
@@ -561,52 +610,16 @@ class ConnectionManager:
         if is_mock_mode_enabled() and self._mock_generator:
             snapshot = self._mock_generator.generate_snapshot(self._tracking_symbol)
 
+            # Create mock depth data once and reuse for all analyses
+            mock_depth = self._create_mock_depth_data(snapshot)
+
             # Analyze mock data for large orders
             if self._large_order_detector:
-                # Convert mock levels to MarketDepthData format
-                mock_depth = MarketDepthData(
-                    symbol=snapshot.symbol,
-                    bid_levels=[
-                        Level2Entry(price=lvl.price, size=lvl.size)
-                        for lvl in snapshot.bid_levels
-                    ],
-                    ask_levels=[
-                        Level2Entry(price=lvl.price, size=lvl.size)
-                        for lvl in snapshot.ask_levels
-                    ],
-                    deep_bid_levels=[
-                        Level2Entry(price=lvl.price, size=lvl.size)
-                        for lvl in snapshot.deep_bid_levels
-                    ],
-                    deep_ask_levels=[
-                        Level2Entry(price=lvl.price, size=lvl.size)
-                        for lvl in snapshot.deep_ask_levels
-                    ],
-                )
                 await self._large_order_detector.analyze(mock_depth)
 
             # Analyze mock data for stacked wall formations
             if self._stacked_wall_detector:
-                mock_depth_for_stacks = MarketDepthData(
-                    symbol=snapshot.symbol,
-                    bid_levels=[
-                        Level2Entry(price=lvl.price, size=lvl.size)
-                        for lvl in snapshot.bid_levels
-                    ],
-                    ask_levels=[
-                        Level2Entry(price=lvl.price, size=lvl.size)
-                        for lvl in snapshot.ask_levels
-                    ],
-                    deep_bid_levels=[
-                        Level2Entry(price=lvl.price, size=lvl.size)
-                        for lvl in snapshot.deep_bid_levels
-                    ],
-                    deep_ask_levels=[
-                        Level2Entry(price=lvl.price, size=lvl.size)
-                        for lvl in snapshot.deep_ask_levels
-                    ],
-                )
-                await self._stacked_wall_detector.analyze(mock_depth_for_stacks)
+                await self._stacked_wall_detector.analyze(mock_depth)
 
             # Check for price crossing alerts with mock data
             if self._price_crossing_detector and snapshot.current_price > 0:
@@ -721,13 +734,14 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     stream_task: asyncio.Task[None] | None = None
 
     async def stream_data() -> None:
-        """Background task to stream market data."""
+        """Background task to stream market data at ~4 Hz for smooth updates."""
         while True:
             if manager.is_tracking:
                 data = await manager.generate_market_data()
                 if data:
                     await manager.send_personal_message(data, websocket)
-            await asyncio.sleep(1.0)  # Update every second
+            # Update at ~4 Hz (250ms) for smooth UI updates without excessive CPU
+            await asyncio.sleep(MOCK_DATA_UPDATE_INTERVAL)
 
     try:
         stream_task = asyncio.create_task(stream_data())

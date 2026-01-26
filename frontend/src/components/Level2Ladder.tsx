@@ -1,5 +1,5 @@
 import { Level2Entry } from '../types/websocket';
-import { useMemo } from 'react';
+import { useMemo, memo } from 'react';
 
 interface Level2LadderProps {
   bidLevels: Level2Entry[];
@@ -45,7 +45,7 @@ interface LevelBarProps {
   isAlternate: boolean;
 }
 
-function LevelBar({ level, heightPercent, side, isAlternate }: LevelBarProps) {
+const LevelBar = memo(function LevelBar({ level, heightPercent, side, isAlternate }: LevelBarProps) {
   const sizeTier = getSizeTier(level.size);
   const isBold = isWholeOrHalfDollar(level.price);
 
@@ -110,7 +110,7 @@ function LevelBar({ level, heightPercent, side, isAlternate }: LevelBarProps) {
       </div>
     </div>
   );
-}
+});
 
 /**
  * Spread H indicator component
@@ -124,7 +124,7 @@ interface SpreadIndicatorProps {
   spread: number;
 }
 
-function SpreadIndicator({ bidPrice, askPrice, spread }: SpreadIndicatorProps) {
+const SpreadIndicator = memo(function SpreadIndicator({ bidPrice, askPrice, spread }: SpreadIndicatorProps) {
   // H width scales with spread - min 24px, max 80px
   // This provides visual feedback about spread magnitude
   const hWidth = Math.min(Math.max(spread * 300, 24), 80);
@@ -194,13 +194,13 @@ function SpreadIndicator({ bidPrice, askPrice, spread }: SpreadIndicatorProps) {
       </div>
     </div>
   );
-}
+});
 
 /**
  * Main Level 2 Ladder component
  * Displays bid/ask levels as horizontal histogram with center spread indicator
  */
-export function Level2Ladder({
+export const Level2Ladder = memo(function Level2Ladder({
   bidLevels,
   askLevels,
   bidPrice,
@@ -208,9 +208,15 @@ export function Level2Ladder({
   spread,
   numLevels = 15,
 }: Level2LadderProps) {
-  // Slice to configured number of levels
-  const displayBidLevels = bidLevels.slice(0, numLevels);
-  const displayAskLevels = askLevels.slice(0, numLevels);
+  // Memoize sliced levels to avoid recalculating on every render
+  const displayBidLevels = useMemo(
+    () => bidLevels.slice(0, numLevels),
+    [bidLevels, numLevels]
+  );
+  const displayAskLevels = useMemo(
+    () => askLevels.slice(0, numLevels),
+    [askLevels, numLevels]
+  );
 
   // Calculate max volume for height scaling
   const maxVolume = useMemo(() => {
@@ -222,7 +228,10 @@ export function Level2Ladder({
   }, [displayBidLevels, displayAskLevels]);
 
   // Reverse bid levels so closest to center is on the right side of bid section
-  const reversedBidLevels = [...displayBidLevels].reverse();
+  const reversedBidLevels = useMemo(
+    () => [...displayBidLevels].reverse(),
+    [displayBidLevels]
+  );
 
   return (
     <div className="w-full bg-gray-900 rounded-lg p-4">
@@ -262,4 +271,4 @@ export function Level2Ladder({
       </div>
     </div>
   );
-}
+});
