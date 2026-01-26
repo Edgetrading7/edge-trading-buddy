@@ -17,6 +17,17 @@
 - MarketDepth: MarketDepthManager in `backend/market_depth.py` handles Level 2 subscriptions
 - Market depth uses `ib.reqMktDepth(contract, numRows, isSmartDepth=True)` for Level 2 data
 - ConnectionManager.start_tracking/stop_tracking are async methods (await them)
+- RT Volume: RTVolumeManager in `backend/rt_volume.py` extracts VWAP from tick 233 data
+- Tick Data: TickDataManager in `backend/tick_data.py` handles last price, bid, ask, and spread updates
+- Momentum: MomentumCalculator in `backend/momentum.py` calculates direction and strength from tick velocity
+- Historical Data: HistoricalDataManager in `backend/historical_data.py` calculates ATR from historical bars
+- ATR intervals: "1m", "5m", "15m", "30m", "1h" map to IBKR bar sizes via INTERVAL_TO_BAR_SIZE dict
+- ATR update via WebSocket: send `update_atr_config` message with interval and periods to recalculate
+- EMA: HistoricalDataManager calculates EMA9 and EMA20 from bar closes using standard EMA formula
+- EMA update via WebSocket: "ema_update" message with symbol, ema9, ema20, interval
+- First 15m candle: HistoricalDataManager.request_first_15m_candle() fetches 9:30-9:45 AM bar
+- First 15m timing: Uses zoneinfo.ZoneInfo("America/New_York") and dt_time(9, 45, 0) to check availability
+- First 15m update via WebSocket: "first_15m_update" message with symbol, open_price, close_price, is_available
 
 ---
 
@@ -308,4 +319,108 @@
   - FastAPI startup/shutdown events handle IBKR connection lifecycle
   - New WebSocket message type: "market_depth" for Level 2 updates
   - New WebSocket message type: "ibkr_status" for IBKR connection state
+---
+
+## 2026-01-25 - US-032
+- What was implemented: RT Volume (tick type 233) handler for extracting VWAP from IBKR data
+- Files changed:
+  - Created `backend/rt_volume.py` - RTVolumeManager class for RT Volume subscriptions
+  - Modified `backend/main.py` - Integrated RTVolumeManager with WebSocket
+- **Learnings for future iterations:**
+  - RTVolumeManager uses `ib.reqMktData(contract, genericTickList="233")` for RT Volume data
+  - RT Volume format: 'price;size;time;totalvol;VWAP;singleMM' (semicolon-separated)
+  - VWAP is at index 4 in the semicolon-split array
+  - Use `ticker.rtVolume` attribute to get the RT Volume string
+  - `ticker.updateEvent` fires on any tick update, check for rtVolume attribute
+  - Parse errors handled gracefully by returning None from `_parse_rt_volume()`
+  - VwapData dataclass holds symbol, vwap, and optional last_price, last_size, total_volume
+  - New WebSocket message type: "vwap_update" for VWAP streaming
+  - RTVolumeManager follows same pattern as MarketDepthManager (subscribe/unsubscribe lifecycle)
+---
+
+## 2026-01-25 - US-033
+- What was implemented: Tick data handler for real-time price, bid, ask, and spread from IBKR
+- Files changed:
+  - Created `backend/tick_data.py` - TickDataManager class for tick data subscriptions
+  - Modified `backend/main.py` - Integrated TickDataManager with WebSocket
+- **Learnings for future iterations:**
+  - TickDataManager uses `ib.reqMktData(contract, genericTickList="")` for standard ticks
+  - Empty genericTickList gives us last, bid, ask, and volume ticks
+  - `ticker.last`, `ticker.bid`, `ticker.ask` are the key attributes for price data
+  - Spread calculated as `ask_price - bid_price`
+  - TickData dataclass holds symbol, last_price, bid_price, ask_price, and spread
+  - New WebSocket message type: "tick_update" for price streaming
+  - TickDataManager follows same pattern as RTVolumeManager (subscribe/unsubscribe lifecycle)
+  - Check `ticker.last is not None` before converting to float (avoid None errors)
+---
+
+## 2026-01-25 - US-034
+- What was implemented: Momentum calculation from tick data for chevron display
+- Files changed:
+  - Created `backend/momentum.py` - MomentumCalculator class with rolling window and velocity calculation
+  - Modified `backend/main.py` - Integrated MomentumCalculator with TickDataManager
+- **Learnings for future iterations:**
+  - MomentumCalculator uses deque for efficient rolling window (5-second default)
+  - PriceTick dataclass holds price and timestamp for each tick
+  - MomentumData dataclass has: symbol, direction ("bullish"/"bearish"), strength (1-3), velocity, tick_count, net_movement
+  - Direction determined by comparing up_moves vs down_moves counts, with net_movement as tiebreaker
+  - Velocity = dominant_direction_moves / time_span (direction-weighted ticks per second)
+  - Velocity thresholds for chevron count: 1.0 (1 chevron), 3.0 (2 chevrons), 5.0 (3 chevrons) - configurable via MomentumConfig
+  - min_price_change threshold (0.001) filters out noise from micro price movements
+  - MomentumCalculator.add_tick() returns MomentumData, automatically cleans old ticks and calculates
+  - New WebSocket message type: "momentum_update" with direction, strength, velocity, tick_count, net_movement
+  - Momentum updates broadcast after each tick_update by feeding last_price to momentum calculator
+  - MomentumCalculator.start_tracking(symbol) and stop_tracking() manage lifecycle
+---
+
+## 2026-01-25 - US-035
+- What was implemented: Historical data handler for ATR calculation from IBKR
+- Files changed:
+  - Created `backend/historical_data.py` - HistoricalDataManager class with ATR calculation
+  - Modified `backend/main.py` - Integrated HistoricalDataManager with WebSocket
+- **Learnings for future iterations:**
+  - HistoricalDataManager uses `ib.reqHistoricalData()` to fetch bar data
+  - ATRConfig dataclass holds interval (bar size) and periods (number of bars for average)
+  - Interval strings ("1m", "5m", etc.) map to IBKR formats via INTERVAL_TO_BAR_SIZE dict
+  - Duration strings for each interval ensure enough bars are fetched (e.g., "2 D" for 5m bars)
+  - True Range formula: `max(high-low, abs(high-prev_close), abs(low-prev_close))`
+  - ATR = simple average of last N true ranges where N = periods
+  - New WebSocket message type: "atr_update" with symbol, atr, interval, periods
+  - Client can send "update_atr_config" message to change interval/periods and trigger recalculation
+  - HistoricalDataManager follows same pattern as other managers (request/stop_tracking lifecycle)
+  - Historical data requested on start_tracking with default config (5m interval, 10 periods)
+---
+
+## 2026-01-25 - US-036
+- What was implemented: EMA9 and EMA20 calculation from historical bars
+- Files changed:
+  - Modified `backend/historical_data.py` - Added EMAData dataclass, _calculate_ema(), _calculate_emas()
+  - Modified `backend/main.py` - Added on_ema_update callback and serialize_ema_data import
+- **Learnings for future iterations:**
+  - EMAData dataclass holds symbol, ema9, ema20, and interval
+  - EMA formula: `EMA = (Close - Previous EMA) × multiplier + Previous EMA` where `multiplier = 2 / (periods + 1)`
+  - Initial EMA is calculated as SMA of first N periods, then EMA formula applied for remaining closes
+  - EMA values represent the previous candle close (excludes current incomplete bar via `bars[:-1]`)
+  - Need at least 21 bars for EMA20 calculation (20 for EMA + 1 for excluding current bar)
+  - New WebSocket message type: "ema_update" with symbol, ema9, ema20, interval
+  - EMAs are calculated once when historical data is requested (same trigger as ATR)
+  - HistoricalDataManager now accepts optional on_ema_update callback alongside on_atr_update
+---
+
+## 2026-01-25 - US-037
+- What was implemented: First 15-minute candle data fetch from IBKR for trading day reference
+- Files changed:
+  - Modified `backend/historical_data.py` - Added First15mCandleData dataclass, request_first_15m_candle()
+  - Modified `backend/main.py` - Added on_first_15m_update callback and serialize_first_15m_data import
+- **Learnings for future iterations:**
+  - First15mCandleData dataclass holds symbol, open_price, close_price, and is_available bool
+  - Uses `zoneinfo.ZoneInfo("America/New_York")` for US Eastern timezone detection
+  - FIRST_15M_COMPLETE_TIME = dt_time(9, 45, 0) - when first 15m candle completes
+  - _is_after_first_15m() method checks current EST time against 9:45 AM
+  - If before 9:45 AM EST, returns data with is_available=False (pending state)
+  - Uses "15 mins" bar size with "1 D" duration and useRTH=True to get RTH bars only
+  - First bar in returned list (bars[0]) is the 9:30-9:45 AM candle
+  - New WebSocket message type: "first_15m_update" with symbol, open_price, close_price, is_available
+  - Request triggered on start_tracking after ATR/EMA request
+  - HistoricalDataManager now accepts optional on_first_15m_update callback
 ---

@@ -346,7 +346,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 19,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 2: VWAP extraction"
     },
     {
@@ -361,7 +361,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 20,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 2: Price streaming"
     },
     {
@@ -377,7 +377,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 21,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 2: Momentum calculation"
     },
     {
@@ -395,7 +395,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 22,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 2: ATR calculation"
     },
     {
@@ -411,7 +411,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 23,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 2: EMA calculation"
     },
     {
@@ -426,7 +426,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 24,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 2: First 15m candle"
     },
     {
