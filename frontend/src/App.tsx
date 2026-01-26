@@ -1,5 +1,7 @@
+import { useRef, useCallback } from 'react';
 import { useWebSocket } from './hooks/useWebSocket';
 import { useAudioAlerts, useAlertSounds } from './hooks/useAudioAlerts';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { Header } from './components/Header';
 import { CurrentPriceDisplay } from './components/CurrentPriceDisplay';
 import { Level2Ladder } from './components/Level2Ladder';
@@ -14,6 +16,7 @@ import { AlertSettings } from './components/AlertSettings';
 import { AlertBanner } from './components/AlertBanner';
 import { PriceCrossingAlertBanner } from './components/PriceCrossingAlertBanner';
 import { AudioControls } from './components/AudioControls';
+import { KeyboardShortcutsHelp } from './components/KeyboardShortcutsHelp';
 
 function App() {
   const {
@@ -42,6 +45,20 @@ function App() {
 
   // Connect alert states to audio
   useAlertSounds(audioAlerts, largeOrderAlert, stackedWallAlert, priceCrossingAlert);
+
+  // Keyboard shortcuts help modal toggle
+  const helpToggleRef = useRef<(() => void) | null>(null);
+  const handleToggleHelpRef = useCallback((toggle: () => void) => {
+    helpToggleRef.current = toggle;
+  }, []);
+
+  // Keyboard shortcuts
+  useKeyboardShortcuts({
+    onStopTracking: stopTracking,
+    onToggleMute: () => audioAlerts.setMuted(!audioAlerts.isMuted),
+    onToggleHelp: () => helpToggleRef.current?.(),
+    isTracking,
+  });
 
   return (
     <div className="min-h-screen bg-black text-green-500 flex flex-col">
@@ -72,6 +89,7 @@ function App() {
             momentumConfig={momentumConfig}
             onUpdateMomentumConfig={updateMomentumConfig}
           />
+          <KeyboardShortcutsHelp onToggleRef={handleToggleHelpRef} />
         </div>
 
         {error && (
