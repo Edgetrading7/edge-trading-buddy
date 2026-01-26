@@ -5,8 +5,9 @@ Requests historical bar data from IBKR and calculates ATR with configurable para
 
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time as dt_time
 from typing import Callable, Awaitable
+from zoneinfo import ZoneInfo
 
 from ib_insync import IB, Contract, BarData
 
@@ -34,6 +35,22 @@ class EMAData:
     ema9: float
     ema20: float
     interval: str  # The bar interval used for calculation
+
+
+@dataclass
+class First15mCandleData:
+    """First 15-minute candle of the trading day."""
+    symbol: str
+    open_price: float
+    close_price: float
+    is_available: bool  # True if data is available (after 9:45 AM EST)
+
+
+# US Eastern timezone for market hours calculation
+US_EASTERN = ZoneInfo("America/New_York")
+
+# Time when first 15-minute candle completes (9:30 + 15 minutes)
+FIRST_15M_COMPLETE_TIME = dt_time(9, 45, 0)
 
 
 # Map interval strings to IBKR bar size format
@@ -67,8 +84,9 @@ class HistoricalDataManager:
     - ATR = average of last N true ranges (N = configured periods)
     - Calculates EMA9 and EMA20 from historical bar closes
     - EMA values represent the EMA as of previous candle close
+    - Fetches first 15-minute candle of the trading day (after 9:45 AM EST)
     - Recalculates when config changes
-    - Streams ATR and EMA values to frontend
+    - Streams ATR, EMA, and first 15m candle values to frontend
     """
 
     def __init__(
@@ -76,6 +94,7 @@ class HistoricalDataManager:
         ib: IB,
         on_atr_update: Callable[[ATRData], Awaitable[None]] | None = None,
         on_ema_update: Callable[[EMAData], Awaitable[None]] | None = None,
+        on_first_15m_update: Callable[[First15mCandleData], Awaitable[None]] | None = None,
     ) -> None:
         """
         Initialize the historical data manager.
@@ -84,10 +103,12 @@ class HistoricalDataManager:
             ib: Connected ib_insync IB instance
             on_atr_update: Async callback for ATR updates
             on_ema_update: Async callback for EMA updates
+            on_first_15m_update: Async callback for first 15m candle updates
         """
         self._ib = ib
         self._on_atr_update = on_atr_update
         self._on_ema_update = on_ema_update
+        self._on_first_15m_update = on_first_15m_update
 
         self._current_symbol: str | None = None
         self._current_contract: Contract | None = None
@@ -95,6 +116,8 @@ class HistoricalDataManager:
         self._last_atr: float = 0.0
         self._last_ema9: float = 0.0
         self._last_ema20: float = 0.0
+        self._last_first_15m_open: float = 0.0
+        self._last_first_15m_close: float = 0.0
 
     @property
     def current_symbol(self) -> str | None:
@@ -120,6 +143,21 @@ class HistoricalDataManager:
     def last_ema20(self) -> float:
         """Get the last calculated EMA20 value."""
         return self._last_ema20
+
+    @property
+    def last_first_15m_open(self) -> float:
+        """Get the last first 15m candle open price."""
+        return self._last_first_15m_open
+
+    @property
+    def last_first_15m_close(self) -> float:
+        """Get the last first 15m candle close price."""
+        return self._last_first_15m_close
+
+    def _is_after_first_15m(self) -> bool:
+        """Check if current time is after 9:45 AM EST (first 15m candle complete)."""
+        now_est = datetime.now(US_EASTERN)
+        return now_est.time() >= FIRST_15M_COMPLETE_TIME
 
     def _create_stock_contract(self, symbol: str) -> Contract:
         """Create a stock contract for the given symbol."""
@@ -252,6 +290,78 @@ class HistoricalDataManager:
 
         return ema9, ema20
 
+    async def request_first_15m_candle(
+        self,
+        symbol: str,
+    ) -> First15mCandleData | None:
+        """
+        Request the first 15-minute candle of the trading day.
+
+        On tracking start (after 9:45 AM EST), requests 15m bars for current day.
+        Extracts first bar's open and close values.
+        Handles case where it's before 9:45 (returns data with is_available=False).
+
+        Args:
+            symbol: Stock symbol to request data for
+
+        Returns:
+            First15mCandleData with open/close values, or None if request failed
+        """
+        symbol_upper = symbol.upper()
+        contract = self._create_stock_contract(symbol)
+
+        # Check if it's after 9:45 AM EST
+        if not self._is_after_first_15m():
+            # Return pending/unavailable data
+            data = First15mCandleData(
+                symbol=symbol_upper,
+                open_price=0.0,
+                close_price=0.0,
+                is_available=False,
+            )
+            if self._on_first_15m_update:
+                await self._on_first_15m_update(data)
+            return data
+
+        try:
+            # Request 15-minute bars for current day
+            # Duration of "1 D" should give us all bars from today
+            bars = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: self._ib.reqHistoricalData(
+                    contract,
+                    endDateTime="",  # Empty for current time
+                    durationStr="1 D",  # 1 day of data
+                    barSizeSetting="15 mins",
+                    whatToShow="TRADES",
+                    useRTH=True,  # Regular trading hours only
+                    formatDate=1,
+                ),
+            )
+
+            if not bars:
+                return None
+
+            # Get the first bar (should be the 9:30-9:45 AM bar)
+            first_bar = bars[0]
+            self._last_first_15m_open = first_bar.open
+            self._last_first_15m_close = first_bar.close
+
+            data = First15mCandleData(
+                symbol=symbol_upper,
+                open_price=first_bar.open,
+                close_price=first_bar.close,
+                is_available=True,
+            )
+
+            if self._on_first_15m_update:
+                await self._on_first_15m_update(data)
+
+            return data
+
+        except Exception:
+            return None
+
     async def request_historical_data(
         self,
         symbol: str,
@@ -356,6 +466,8 @@ class HistoricalDataManager:
         self._last_atr = 0.0
         self._last_ema9 = 0.0
         self._last_ema20 = 0.0
+        self._last_first_15m_open = 0.0
+        self._last_first_15m_close = 0.0
 
     def get_current_atr(self) -> ATRData | None:
         """Get the current ATR data snapshot."""
@@ -385,6 +497,23 @@ class HistoricalDataManager:
             interval=self._config.interval,
         )
 
+    def get_current_first_15m(self) -> First15mCandleData | None:
+        """Get the current first 15m candle data snapshot."""
+        if not self._current_symbol:
+            return None
+
+        # Return data even if not available yet (is_available will be False)
+        is_available = (
+            self._last_first_15m_open > 0 and self._last_first_15m_close > 0
+        )
+
+        return First15mCandleData(
+            symbol=self._current_symbol,
+            open_price=self._last_first_15m_open,
+            close_price=self._last_first_15m_close,
+            is_available=is_available,
+        )
+
 
 def serialize_atr_data(data: ATRData) -> dict[str, object]:
     """Serialize ATRData to a dictionary for WebSocket transmission."""
@@ -405,4 +534,15 @@ def serialize_ema_data(data: EMAData) -> dict[str, object]:
         "ema9": data.ema9,
         "ema20": data.ema20,
         "interval": data.interval,
+    }
+
+
+def serialize_first_15m_data(data: First15mCandleData) -> dict[str, object]:
+    """Serialize First15mCandleData to a dictionary for WebSocket transmission."""
+    return {
+        "type": "first_15m_update",
+        "symbol": data.symbol,
+        "open_price": data.open_price,
+        "close_price": data.close_price,
+        "is_available": data.is_available,
     }

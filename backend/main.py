@@ -51,8 +51,10 @@ from historical_data import (
     ATRConfig,
     ATRData,
     EMAData,
+    First15mCandleData,
     serialize_atr_data,
     serialize_ema_data,
+    serialize_first_15m_data,
 )
 
 app = FastAPI(
@@ -155,6 +157,10 @@ class ConnectionManager:
         """Handle EMA updates from historical data."""
         await self.broadcast(serialize_ema_data(data))
 
+    async def _on_first_15m_update(self, data: First15mCandleData) -> None:
+        """Handle first 15m candle updates from historical data."""
+        await self.broadcast(serialize_first_15m_data(data))
+
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
         if is_mock_mode_enabled():
@@ -182,11 +188,12 @@ class ConnectionManager:
             )
             # Initialize momentum calculator for live mode
             self._momentum_calculator = MomentumCalculator()
-            # Initialize historical data manager for ATR and EMA
+            # Initialize historical data manager for ATR, EMA, and first 15m candle
             self._historical_data_manager = HistoricalDataManager(
                 ib=self._ibkr_manager.ib,
                 on_atr_update=self._on_atr_update,
                 on_ema_update=self._on_ema_update,
+                on_first_15m_update=self._on_first_15m_update,
             )
         return success
 
@@ -254,6 +261,10 @@ class ConnectionManager:
             # Request historical data for ATR calculation
             if self._historical_data_manager:
                 await self._historical_data_manager.request_historical_data(
+                    symbol=self._tracking_symbol,
+                )
+                # Request first 15-minute candle of the day
+                await self._historical_data_manager.request_first_15m_candle(
                     symbol=self._tracking_symbol,
                 )
 
@@ -378,6 +389,7 @@ async def shutdown_event() -> None:
 #   - tracking_status: { type: "tracking_status", tracking: bool, symbol: string | null }
 #   - atr_update: { type: "atr_update", symbol: string, atr: float, interval: string, periods: int }
 #   - ema_update: { type: "ema_update", symbol: string, ema9: float, ema20: float, interval: string }
+#   - first_15m_update: { type: "first_15m_update", symbol: string, open_price: float, close_price: float, is_available: bool }
 #
 # Inbound (client -> server):
 #   - ping: { type: "ping", timestamp: number }
