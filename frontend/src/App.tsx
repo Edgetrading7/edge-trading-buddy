@@ -8,6 +8,7 @@ import { EmaColumn } from './components/EmaColumn';
 import { PositionCalculator } from './components/PositionCalculator';
 import { ReferenceData } from './components/ReferenceData';
 import { TradingViewPlaceholder } from './components/TradingViewPlaceholder';
+import { Legend } from './components/Legend';
 
 function App() {
   const {
@@ -116,6 +117,10 @@ function App() {
           )}
         </div>
       </main>
+      {/* Legend at bottom of page */}
+      <footer className="p-4 border-t border-gray-800">
+        <Legend />
+      </footer>
     </div>
   );
 }
