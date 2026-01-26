@@ -103,6 +103,36 @@ export function PositionCalculator({ atr = 0 }: PositionCalculatorProps) {
     };
   }, [actualEntry, stopLoss, atr]);
 
+  // Calculate profit targets
+  const targets = useMemo(() => {
+    const actualEntryNum = parseFloat(actualEntry) || 0;
+    const { riskPerShare, positionSize, isValid } = calculations;
+
+    // 1:1 Target = Actual Entry + Risk/Share
+    const target1to1Price = isValid ? actualEntryNum + riskPerShare : 0;
+    const target1to1Profit = isValid ? positionSize * riskPerShare : 0;
+
+    // 1:2 Target = Actual Entry + (Risk/Share * 2)
+    const target1to2Price = isValid ? actualEntryNum + (riskPerShare * 2) : 0;
+    const target1to2Profit = isValid ? positionSize * (riskPerShare * 2) : 0;
+
+    // $0.18 Target = Actual Entry + 0.18
+    const fixedGain = 0.18;
+    const target18Price = actualEntryNum > 0 ? actualEntryNum + fixedGain : 0;
+    const target18Profit = actualEntryNum > 0 && positionSize > 0 ? positionSize * fixedGain : 0;
+
+    return {
+      target1to1Price,
+      target1to1Profit,
+      target1to2Price,
+      target1to2Profit,
+      target18Price,
+      target18Profit,
+      hasValidTargets: isValid,
+      actualEntryNum,
+    };
+  }, [actualEntry, calculations]);
+
   return (
     <div className="bg-gray-900 border border-gray-700 rounded-lg p-4 w-72">
       {/* Header */}
@@ -290,6 +320,56 @@ export function PositionCalculator({ atr = 0 }: PositionCalculatorProps) {
             </span>
           </div>
         )}
+      </div>
+
+      {/* Divider */}
+      <div className="border-t border-gray-700 my-4" />
+
+      {/* Targets Panel */}
+      <div className="space-y-2">
+        {/* Targets Header with actual entry price */}
+        <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-2">
+          Targets (from ${targets.actualEntryNum > 0 ? targets.actualEntryNum.toFixed(2) : '0.00'})
+        </div>
+
+        {/* 1:1 Target */}
+        <div className="flex justify-between items-center">
+          <span className="text-xs text-gray-400">1:1 Target</span>
+          <div className="text-right">
+            <span className={`font-mono ${targets.hasValidTargets ? 'text-green-400' : 'text-gray-600'}`}>
+              ${targets.target1to1Price > 0 ? targets.target1to1Price.toFixed(2) : '0.00'}
+            </span>
+            <span className={`text-xs ml-2 ${targets.hasValidTargets ? 'text-green-500' : 'text-gray-600'}`}>
+              (+${targets.target1to1Profit > 0 ? targets.target1to1Profit.toFixed(2) : '0.00'})
+            </span>
+          </div>
+        </div>
+
+        {/* 1:2 Target */}
+        <div className="flex justify-between items-center">
+          <span className="text-xs text-gray-400">1:2 Target</span>
+          <div className="text-right">
+            <span className={`font-mono ${targets.hasValidTargets ? 'text-green-400' : 'text-gray-600'}`}>
+              ${targets.target1to2Price > 0 ? targets.target1to2Price.toFixed(2) : '0.00'}
+            </span>
+            <span className={`text-xs ml-2 ${targets.hasValidTargets ? 'text-green-500' : 'text-gray-600'}`}>
+              (+${targets.target1to2Profit > 0 ? targets.target1to2Profit.toFixed(2) : '0.00'})
+            </span>
+          </div>
+        </div>
+
+        {/* $0.18 Target */}
+        <div className="flex justify-between items-center">
+          <span className="text-xs text-gray-400">$0.18 Target</span>
+          <div className="text-right">
+            <span className={`font-mono ${targets.actualEntryNum > 0 ? 'text-green-400' : 'text-gray-600'}`}>
+              ${targets.target18Price > 0 ? targets.target18Price.toFixed(2) : '0.00'}
+            </span>
+            <span className={`text-xs ml-2 ${targets.target18Profit > 0 ? 'text-green-500' : 'text-gray-600'}`}>
+              (+${targets.target18Profit > 0 ? targets.target18Profit.toFixed(2) : '0.00'})
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );
