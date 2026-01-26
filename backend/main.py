@@ -14,8 +14,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from mock_data import (
     MockDataGenerator,
     MockMarketData,
-    Level2Entry,
+    Level2Entry as MockLevel2Entry,
     is_mock_mode_enabled,
+)
+from ibkr_connection import (
+    IBKRConnectionManager,
+    ConnectionConfig,
+    ConnectionStatus,
+    create_connection_manager,
+    get_connection_manager,
+)
+from market_depth import (
+    MarketDepthManager,
+    MarketDepthData,
+    Level2Entry,
+    serialize_market_depth,
 )
 
 app = FastAPI(
@@ -42,6 +55,10 @@ class ConnectionManager:
         self._tracking_symbol: str | None = None
         self._is_tracking: bool = False
         self._mock_generator: MockDataGenerator | None = None
+        self._ibkr_manager: IBKRConnectionManager | None = None
+        self._depth_manager: MarketDepthManager | None = None
+        self._main_num_rows: int = 15  # Default main ladder rows
+        self._deep_num_rows: int = 50  # Default depth scanner rows
 
     async def connect(self, websocket: WebSocket) -> None:
         """Accept and register a new WebSocket connection."""
@@ -67,19 +84,91 @@ class ConnectionManager:
             except Exception:
                 pass
 
-    def start_tracking(self, symbol: str) -> None:
+    async def _on_ibkr_status_change(
+        self, status: ConnectionStatus, message: str | None
+    ) -> None:
+        """Handle IBKR connection status changes."""
+        await self.broadcast({
+            "type": "ibkr_status",
+            "status": status.value,
+            "message": message,
+        })
+
+    async def _on_ibkr_error(self, message: str) -> None:
+        """Handle IBKR connection errors."""
+        await self.broadcast({
+            "type": "error",
+            "message": message,
+        })
+
+    async def _on_depth_update(self, data: MarketDepthData) -> None:
+        """Handle market depth updates from IBKR."""
+        await self.broadcast(serialize_market_depth(data))
+
+    async def initialize_ibkr(self) -> bool:
+        """Initialize IBKR connection manager (for live mode)."""
+        if is_mock_mode_enabled():
+            return False
+
+        self._ibkr_manager = create_connection_manager(
+            config=ConnectionConfig(),
+            on_status_change=self._on_ibkr_status_change,
+            on_error=self._on_ibkr_error,
+        )
+
+        success = await self._ibkr_manager.connect()
+        if success and self._ibkr_manager.ib:
+            self._depth_manager = MarketDepthManager(
+                ib=self._ibkr_manager.ib,
+                on_depth_update=self._on_depth_update,
+            )
+        return success
+
+    async def shutdown_ibkr(self) -> None:
+        """Shutdown IBKR connection."""
+        if self._depth_manager and self._depth_manager.is_subscribed:
+            await self._depth_manager.cancel_market_depth()
+        self._depth_manager = None
+
+        if self._ibkr_manager:
+            await self._ibkr_manager.shutdown()
+        self._ibkr_manager = None
+
+    async def start_tracking(self, symbol: str) -> None:
         """Start tracking a symbol."""
+        # If already tracking a different symbol, stop first
+        if self._tracking_symbol and self._tracking_symbol != symbol.upper():
+            await self.stop_tracking()
+
         self._tracking_symbol = symbol.upper()
         self._is_tracking = True
+
         if is_mock_mode_enabled():
             self._mock_generator = MockDataGenerator()
             self._mock_generator.set_base_price(5.00)
+        else:
+            # Request market depth from IBKR
+            if self._depth_manager:
+                await self._depth_manager.request_market_depth(
+                    symbol=self._tracking_symbol,
+                    main_num_rows=self._main_num_rows,
+                    deep_num_rows=self._deep_num_rows,
+                )
 
-    def stop_tracking(self) -> None:
+    async def stop_tracking(self) -> None:
         """Stop tracking."""
+        # Cancel market depth subscription if active
+        if self._depth_manager and self._depth_manager.is_subscribed:
+            await self._depth_manager.cancel_market_depth()
+
         self._is_tracking = False
         self._tracking_symbol = None
         self._mock_generator = None
+
+    def set_depth_rows(self, main_rows: int = 15, deep_rows: int = 50) -> None:
+        """Configure number of rows for market depth requests."""
+        self._main_num_rows = main_rows
+        self._deep_num_rows = deep_rows
 
     @property
     def is_tracking(self) -> bool:
@@ -103,7 +192,7 @@ class ConnectionManager:
         return None
 
 
-def _serialize_level2_entry(entry: Level2Entry) -> dict[str, Any]:
+def _serialize_level2_entry(entry: MockLevel2Entry) -> dict[str, Any]:
     """Serialize a Level2Entry to a dictionary."""
     return {"price": entry.price, "size": entry.size}
 
@@ -138,6 +227,20 @@ def _serialize_market_data(data: MockMarketData) -> dict[str, Any]:
 
 
 manager = ConnectionManager()
+
+
+@app.on_event("startup")
+async def startup_event() -> None:
+    """Initialize connections on app startup."""
+    if not is_mock_mode_enabled():
+        await manager.initialize_ibkr()
+
+
+@app.on_event("shutdown")
+async def shutdown_event() -> None:
+    """Clean up connections on app shutdown."""
+    await manager.stop_tracking()
+    await manager.shutdown_ibkr()
 
 
 # Message types for WebSocket communication
@@ -204,7 +307,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 elif msg_type == "start_tracking":
                     symbol = message.get("symbol", "").upper()
                     if symbol:
-                        manager.start_tracking(symbol)
+                        await manager.start_tracking(symbol)
                         await manager.send_personal_message(
                             {
                                 "type": "tracking_status",
@@ -215,7 +318,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                         )
 
                 elif msg_type == "stop_tracking":
-                    manager.stop_tracking()
+                    await manager.stop_tracking()
                     await manager.send_personal_message(
                         {
                             "type": "tracking_status",

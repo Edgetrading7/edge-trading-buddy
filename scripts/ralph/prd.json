@@ -1,0 +1,652 @@
+{
+  "project": "Edge Trading Buddy",
+  "branchName": "ralph/edge-trading-buddy",
+  "description": "Real-time trading dashboard for Gap and Go momentum trading with Level 2 order book visualization, momentum indicators, position sizing, and audio alerts",
+  "userStories": [
+    {
+      "id": "US-010",
+      "title": "Project Structure and Dependencies",
+      "description": "As a developer, I need a clean project structure with React frontend and FastAPI backend so the codebase is maintainable.",
+      "acceptanceCriteria": [
+        "Project folder created: edge-trading-buddy/",
+        "Frontend folder: frontend/ with React + Vite setup",
+        "Backend folder: backend/ with FastAPI structure",
+        "Frontend dependencies: react, tailwindcss, lucide-react (icons)",
+        "Backend dependencies: fastapi, uvicorn, websockets, ib_insync, pandas, numpy",
+        "README.md with setup instructions for both frontend and backend",
+        ".gitignore for Python/Node/IDE files",
+        "npm run dev launches React frontend on localhost:5173",
+        "uvicorn main:app --reload launches backend on localhost:8000",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "Phase 1: Project Foundation"
+    },
+    {
+      "id": "US-011",
+      "title": "Mock Data Generator Module",
+      "description": "As a developer, I need a mock data generator that simulates IBKR data streams so frontend development can proceed independently.",
+      "acceptanceCriteria": [
+        "backend/mock_data.py module created",
+        "Generates configurable number of bid/ask levels (default 15 main, 50 deep)",
+        "Simulates price ticks with configurable momentum bias",
+        "Provides mock VWAP, ATR, EMA9, EMA20, first 15m candle values",
+        "Updates at ~1 second intervals when streaming",
+        "Can be toggled on/off via config flag or environment variable",
+        "Backend typecheck passes: cd backend && python -m py_compile mock_data.py"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "Phase 1: Mock data for frontend development"
+    },
+    {
+      "id": "US-012",
+      "title": "WebSocket Connection Infrastructure",
+      "description": "As a developer, I need WebSocket infrastructure so the frontend receives real-time data updates.",
+      "acceptanceCriteria": [
+        "FastAPI WebSocket endpoint at /ws",
+        "React WebSocket hook that connects and handles reconnection",
+        "JSON message format defined for all data types (price, depth, indicators)",
+        "Connection status tracked in React state",
+        "Heartbeat/ping-pong to detect stale connections",
+        "Graceful handling of disconnection with auto-reconnect",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "Phase 1: Real-time communication layer"
+    },
+    {
+      "id": "US-013",
+      "title": "Main Layout and Header",
+      "description": "As a trader, I need the main dashboard layout with header controls so I can select a symbol and start/stop tracking.",
+      "acceptanceCriteria": [
+        "Black/green professional theme throughout",
+        "Header contains: Logo placeholder box, 'Edge Trading Buddy' title",
+        "Header contains: Symbol input (uppercase), Track/Stop button, Timeframe dropdown",
+        "Header contains: Current time (auto-detected timezone) and date",
+        "Symbol input accepts text, converts to uppercase",
+        "Track button toggles between 'TRACK' (green) and 'STOP' (red)",
+        "Timeframe dropdown offers: 1m, 5m, 15m options",
+        "Connection status indicator (connected/disconnected to backend)",
+        "Layout is full-width, responsive to browser window size",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "Phase 1: Core UI layout"
+    },
+    {
+      "id": "US-014",
+      "title": "Current Price Display with Momentum Chevrons",
+      "description": "As a trader, I want to see the current price with momentum chevrons so I can instantly assess direction and strength.",
+      "acceptanceCriteria": [
+        "Current price displayed large and centered (48px equivalent)",
+        "Price color: green when momentum bullish, red when bearish",
+        "Chevrons appear ABOVE price, centered",
+        "Chevron direction: >>> for bullish, <<< for bearish",
+        "Chevron count (1-3) reflects momentum strength based on tick velocity",
+        "Graduated sizes: smallest on outside, largest adjacent to price",
+        "Chevron color matches price color with glow effect",
+        "Updates in real-time via WebSocket",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "Phase 1: Key momentum indicator"
+    },
+    {
+      "id": "US-015",
+      "title": "Main Level 2 Ladder (Configurable Width)",
+      "description": "As a trader, I want to see the top bid/ask levels as a horizontal histogram so I can quickly assess order book depth.",
+      "acceptanceCriteria": [
+        "Horizontal layout spanning full available width (adapts to browser window)",
+        "Number of levels configurable (default 15 each side)",
+        "Center section shows: Bid price, Spread H indicator, Ask price",
+        "Left side: Bid levels as green vertical bars, closest to center first",
+        "Right side: Ask levels as red vertical bars, closest to center first",
+        "Bar height proportional to volume at that level",
+        "Price labels below each bar with alternating gray shades for readability",
+        "Whole and half dollar prices are BOLD (e.g., $5.00, $5.50)",
+        "Volume labels below price (whole numbers in thousands, e.g., '12' for 12,000)",
+        "Color saturation increases for large orders (>10k brighter, >20k brightest + glow)",
+        "Large orders (>10k) pulse/animate",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": "Phase 1: Core Level 2 visualization"
+    },
+    {
+      "id": "US-016",
+      "title": "Spread H Indicator",
+      "description": "As a trader, I want to see the bid-ask spread visualized so I can assess liquidity at a glance.",
+      "acceptanceCriteria": [
+        "H-shaped indicator between bid and ask prices",
+        "Two vertical legs with horizontal crossbar",
+        "Width of H reflects spread size (wider spread = wider H)",
+        "Spread value shown in dollars below (e.g., '$0.023')",
+        "Yellow/gold color for visibility",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": "Phase 1: Spread visualization"
+    },
+    {
+      "id": "US-017",
+      "title": "Depth Scanner (Configurable Width)",
+      "description": "As a trader, I want a deeper order book view so I can detect hidden walls and support/resistance levels.",
+      "acceptanceCriteria": [
+        "Horizontal bar display spanning full available width",
+        "Number of levels configurable (default 50 each side)",
+        "Half the height of main ladder",
+        "No price or volume labels (visual only)",
+        "Whole and half dollar price positions subtly marked (thin vertical line)",
+        "Same color saturation rules as main ladder",
+        "Huge orders (>20k) glow for visibility",
+        "'DEPTH SCANNER' label centered above",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 8,
+      "passes": true,
+      "notes": "Phase 1: Deep book visualization"
+    },
+    {
+      "id": "US-018",
+      "title": "VWAP Indicator",
+      "description": "As a trader, I want to see VWAP and my position relative to it so I can assess trend context.",
+      "acceptanceCriteria": [
+        "VWAP value displayed (e.g., 'VWAP: $4.38')",
+        "Shows percentage distance from current price",
+        "Arrow indicator: up arrow if price above VWAP, down arrow if below",
+        "Green text if above VWAP, red if below",
+        "Positioned below depth scanner",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 9,
+      "passes": true,
+      "notes": "Phase 1: VWAP display"
+    },
+    {
+      "id": "US-019",
+      "title": "EMA Column Display",
+      "description": "As a trader, I want to see key moving averages so I can assess trend alignment.",
+      "acceptanceCriteria": [
+        "Vertical column with horizontal blocks",
+        "Displays: Current Price, EMA9, EMA20, VWAP",
+        "Values are from the CLOSE of the previous candle (except Current Price which is live)",
+        "Color coding: green if price above indicator, red if below",
+        "Clear labels for each value",
+        "Updates once per candle close (except Current Price)",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 10,
+      "passes": true,
+      "notes": "Phase 1: EMA indicators"
+    },
+    {
+      "id": "US-020",
+      "title": "Position Calculator Panel",
+      "description": "As a trader, I want automatic position sizing based on my risk parameters so I can enter trades quickly with correct size.",
+      "acceptanceCriteria": [
+        "Input fields for: Capital (persisted), Stop Loss, Breakout High, Actual Entry",
+        "Capital input with $ prefix, saved between sessions",
+        "Stop Loss field labeled 'Stop Loss (Low Prev)' in red",
+        "Breakout High field in orange",
+        "Actual Entry field in green with border highlight",
+        "Calculated display: Risk (2%), Risk/Share, Position Size",
+        "Position Size shown large and prominent (this is the key output)",
+        "All calculations update in real-time as inputs change",
+        "Position Size = floor(Capital * 0.02 / (Actual Entry - Stop Loss))",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 11,
+      "passes": true,
+      "notes": "Phase 1: Core position sizing calculator"
+    },
+    {
+      "id": "US-021",
+      "title": "ATR-Based Stop Loss Alternatives",
+      "description": "As a trader, I want ATR-based stop loss suggestions so I avoid unrealistic stops in volatile conditions.",
+      "acceptanceCriteria": [
+        "ATR configuration: Time Interval dropdown (1m, 5m, 15m, etc.) - default 5m",
+        "ATR configuration: Number of periods input - default 10",
+        "Displays current ATR value",
+        "Displays 0.5 ATR Stop = Actual Entry - (0.5 * ATR)",
+        "Displays 1.0 ATR Stop = Actual Entry - (1.0 * ATR)",
+        "Values update when Actual Entry or ATR config changes",
+        "Visual warning if user's Stop Loss is tighter than 0.5 ATR stop",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 12,
+      "passes": true,
+      "notes": "Phase 1: ATR-based stops"
+    },
+    {
+      "id": "US-022",
+      "title": "Targets Panel",
+      "description": "As a trader, I want to see profit targets calculated from my entry so I know where to take profits.",
+      "acceptanceCriteria": [
+        "Targets section header shows 'Targets (from $X.XX)' with actual entry price",
+        "1:1 Target = Actual Entry + Risk/Share, with profit amount",
+        "1:2 Target = Actual Entry + (Risk/Share * 2), with profit amount",
+        "$0.18 Target = Actual Entry + 0.18, with profit amount",
+        "Profit amounts calculated as Position Size * gain per share",
+        "Green color for all target values",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 13,
+      "passes": true,
+      "notes": "Phase 1: Profit targets"
+    },
+    {
+      "id": "US-023",
+      "title": "Reference Data Display",
+      "description": "As a trader, I want to see first 15-minute candle data so I have context for the day's range.",
+      "acceptanceCriteria": [
+        "Shows First 15m Open and Close values",
+        "Positioned near calculator/targets area",
+        "Values update once per day (after 9:45 AM EST)",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 14,
+      "passes": true,
+      "notes": "Phase 1: Reference data"
+    },
+    {
+      "id": "US-024",
+      "title": "TradingView Chart Placeholder",
+      "description": "As a trader, I want a placeholder for the TradingView chart widget so I can see price action alongside the order book.",
+      "acceptanceCriteria": [
+        "Placeholder div with dashed border",
+        "Text: '[ TradingView Chart Widget ]'",
+        "Appropriate height (~200px)",
+        "Note: MACD indicator will be added via TradingView widget config (not custom code)",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 15,
+      "passes": true,
+      "notes": "Phase 1: Chart placeholder"
+    },
+    {
+      "id": "US-025",
+      "title": "Legend",
+      "description": "As a trader, I want a legend explaining the visual encoding so I can quickly reference what colors mean.",
+      "acceptanceCriteria": [
+        "Small text at bottom of page",
+        "Contains: 'Green = Bid (Buyers)', 'Red = Ask (Sellers)', 'Bright = Large Order', 'Glow = Wall Detected'",
+        "Muted color, doesn't distract from main content",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 16,
+      "passes": true,
+      "notes": "Phase 1: Legend/key"
+    },
+    {
+      "id": "US-030",
+      "title": "IBKR Connection Manager",
+      "description": "As a developer, I need a connection manager that handles TWS connection lifecycle so the app can reliably connect and reconnect.",
+      "acceptanceCriteria": [
+        "backend/ibkr_connection.py module created",
+        "connect() function establishes connection to TWS on localhost:7496",
+        "Connection status sent to frontend via WebSocket",
+        "Auto-reconnect on connection loss with exponential backoff",
+        "Graceful disconnect on app shutdown",
+        "Error messages sent to frontend on connection failure",
+        "Backend typecheck passes: cd backend && python -m py_compile ibkr_connection.py"
+      ],
+      "priority": 17,
+      "passes": true,
+      "notes": "Phase 2: IBKR connection"
+    },
+    {
+      "id": "US-031",
+      "title": "Level 2 Data Stream",
+      "description": "As a developer, I need to stream Level 2 market depth data so the ladder displays real order book state.",
+      "acceptanceCriteria": [
+        "request_market_depth(symbol, num_rows) function created",
+        "num_rows configurable (for both main ladder and depth scanner)",
+        "Subscribes to market depth for specified symbol",
+        "Parses updateMktDepthL2 callbacks into bid/ask level dictionaries",
+        "Streams updates to frontend via WebSocket",
+        "Handles symbol changes (unsubscribe old, subscribe new)",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 18,
+      "passes": true,
+      "notes": "Phase 2: Level 2 data"
+    },
+    {
+      "id": "US-032",
+      "title": "VWAP via RT Volume",
+      "description": "As a developer, I need to extract VWAP from RT Volume tick data so the VWAP indicator shows real values.",
+      "acceptanceCriteria": [
+        "Subscribes to tick type 233 (RT Volume) for active symbol",
+        "Parses RT Volume string format: 'price;size;time;totalvol;VWAP;singleMM'",
+        "Extracts VWAP component (index 4)",
+        "Streams VWAP updates to frontend",
+        "Handles parsing errors gracefully",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 19,
+      "passes": false,
+      "notes": "Phase 2: VWAP extraction"
+    },
+    {
+      "id": "US-033",
+      "title": "Current Price and Spread from Tick Data",
+      "description": "As a developer, I need real-time price updates so the current price display is accurate.",
+      "acceptanceCriteria": [
+        "Subscribes to last price, bid, and ask ticks for active symbol",
+        "Updates current price on each tick",
+        "Calculates spread from bid/ask",
+        "Streams price updates to frontend via WebSocket",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 20,
+      "passes": false,
+      "notes": "Phase 2: Price streaming"
+    },
+    {
+      "id": "US-034",
+      "title": "Momentum Calculation from Ticks",
+      "description": "As a developer, I need to calculate momentum from recent price ticks so chevrons reflect actual price velocity.",
+      "acceptanceCriteria": [
+        "Maintains rolling window of last 5 seconds of price ticks",
+        "Calculates tick velocity (ticks per second, direction weighted)",
+        "Maps velocity to chevron count (1, 2, or 3) - thresholds configurable",
+        "Determines direction (bullish/bearish) from net movement",
+        "Streams momentum updates to frontend",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 21,
+      "passes": false,
+      "notes": "Phase 2: Momentum calculation"
+    },
+    {
+      "id": "US-035",
+      "title": "Historical Data for ATR",
+      "description": "As a developer, I need historical bar data to calculate ATR with configurable parameters.",
+      "acceptanceCriteria": [
+        "Accepts ATR config: interval (1m, 5m, 15m, etc.) and periods (default 10)",
+        "Requests appropriate historical bars for active symbol",
+        "Calculates ATR using true range formula",
+        "True Range = max(high-low, abs(high-prev_close), abs(low-prev_close))",
+        "ATR = average of last N true ranges (N = configured periods)",
+        "Recalculates when config changes",
+        "Streams ATR value to frontend",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 22,
+      "passes": false,
+      "notes": "Phase 2: ATR calculation"
+    },
+    {
+      "id": "US-036",
+      "title": "EMA Calculations",
+      "description": "As a developer, I need EMA9 and EMA20 values calculated from historical bars.",
+      "acceptanceCriteria": [
+        "Calculates EMA9 and EMA20 from historical bar closes",
+        "Uses standard EMA formula with appropriate smoothing factor",
+        "Values represent the EMA as of previous candle close",
+        "Updates once per candle (not intra-candle)",
+        "Streams EMA values to frontend",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 23,
+      "passes": false,
+      "notes": "Phase 2: EMA calculation"
+    },
+    {
+      "id": "US-037",
+      "title": "First 15-Minute Candle Data",
+      "description": "As a developer, I need the first 15-minute candle of the trading day so reference data is complete.",
+      "acceptanceCriteria": [
+        "On tracking start (after 9:45 AM EST), requests 15m bars for current day",
+        "Extracts first bar's open and close values",
+        "Handles case where it's before 9:45 (returns null/pending)",
+        "Streams values to frontend",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 24,
+      "passes": false,
+      "notes": "Phase 2: First 15m candle"
+    },
+    {
+      "id": "US-038",
+      "title": "Data Source Toggle",
+      "description": "As a developer, I need to easily switch between mock and live data so I can test both modes.",
+      "acceptanceCriteria": [
+        "Environment variable or config: USE_MOCK_DATA=true/false",
+        "Mock mode uses mock_data.py module",
+        "Live mode uses IBKR connection",
+        "Frontend displays which mode is active",
+        "Switching modes requires backend restart (acceptable)",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 25,
+      "passes": false,
+      "notes": "Phase 2: Mock/live toggle"
+    },
+    {
+      "id": "US-040",
+      "title": "Large Order Detection",
+      "description": "As a trader, I want the system to detect large orders so I'm alerted to potential walls.",
+      "acceptanceCriteria": [
+        "Configurable threshold for 'large order' (default 10,000 shares)",
+        "Configurable threshold for 'huge order' (default 20,000 shares)",
+        "Thresholds adjustable in UI and persisted",
+        "System tracks when orders exceed thresholds",
+        "Distinguishes between bid walls and ask walls",
+        "Triggers alert state sent to frontend",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 26,
+      "passes": false,
+      "notes": "Phase 3: Wall detection"
+    },
+    {
+      "id": "US-041",
+      "title": "Stacked Wall (Iceberg Formation) Detection",
+      "description": "As a trader, I want to detect stacked iceberg formations so I'm alerted to hidden resistance/support.",
+      "acceptanceCriteria": [
+        "Detects pattern: 3+ consecutive price levels with progressively larger volume",
+        "Example: 5k at $5.10, 10k at $5.12, 50k at $5.13, 200k at $5.14",
+        "Configurable minimum levels to trigger (default 3)",
+        "Configurable volume growth ratio (default: each level 1.5x+ previous)",
+        "Distinguishes bid-side stacks (support) from ask-side stacks (resistance)",
+        "Triggers alert state sent to frontend",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 27,
+      "passes": false,
+      "notes": "Phase 3: Iceberg detection"
+    },
+    {
+      "id": "US-042",
+      "title": "Alert Banner Display",
+      "description": "As a trader, I want visual alert banners when walls or iceberg formations are detected.",
+      "acceptanceCriteria": [
+        "Green banner for bid walls: 'BID WALL: X large orders'",
+        "Red banner for ask walls: 'ASK WALL: X large orders'",
+        "Distinct banner for iceberg formations: 'STACKED WALL DETECTED' with side indicator",
+        "Banners appear prominently (above main display area)",
+        "Banners include count/details of detection",
+        "Banners disappear when conditions clear",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 28,
+      "passes": false,
+      "notes": "Phase 3: Alert banners"
+    },
+    {
+      "id": "US-043",
+      "title": "Price Crossing Alerts",
+      "description": "As a trader, I want alerts when price crosses my key levels so I can react without constant screen watching.",
+      "acceptanceCriteria": [
+        "Alert when current price crosses Stop Loss level (downward)",
+        "Alert when current price crosses 1:1 Target level (upward)",
+        "Alert when current price crosses 1:2 Target level (upward)",
+        "Alert when current price crosses $0.18 Target level (upward)",
+        "Each alert fires once per crossing (no spam on price hovering at level)",
+        "Visual indicator on the level that was crossed",
+        "Alerts reset if price moves back significantly (hysteresis)",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 29,
+      "passes": false,
+      "notes": "Phase 3: Price crossing alerts"
+    },
+    {
+      "id": "US-044",
+      "title": "Audio Alert System",
+      "description": "As a trader, I want distinct audio alerts for different conditions so I can react without looking at the screen.",
+      "acceptanceCriteria": [
+        "Web Audio API integration in React",
+        "Placeholder sound files (user will replace with custom sounds later)",
+        "Low tone for bid wall detection (support appeared)",
+        "High tone for ask wall detection (resistance appeared)",
+        "Distinct tone for iceberg/stacked wall detection",
+        "Alert tone for Stop Loss price crossed",
+        "Alert tone for 1:1 Target crossed",
+        "Alert tone for 1:2 Target crossed",
+        "Alert tone for $0.18 Target crossed",
+        "Each sound plays once per trigger (cooldown prevents spam)",
+        "Master volume control",
+        "Mute toggle",
+        "'Enable Audio' button for initial browser permission",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 30,
+      "passes": false,
+      "notes": "Phase 3: Audio alerts"
+    },
+    {
+      "id": "US-045",
+      "title": "Alert Threshold Configuration UI",
+      "description": "As a trader, I want to adjust alert thresholds so I can tune sensitivity per stock characteristics.",
+      "acceptanceCriteria": [
+        "Settings panel/modal accessible from header",
+        "Inputs for: large order threshold, huge order threshold",
+        "Inputs for: iceberg detection parameters",
+        "Inputs for: momentum chevron velocity thresholds",
+        "All settings persisted to local storage/file",
+        "Changes take effect immediately (no restart)",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 31,
+      "passes": false,
+      "notes": "Phase 3: Settings UI"
+    },
+    {
+      "id": "US-050",
+      "title": "Session Persistence",
+      "description": "As a trader, I want my settings saved so I don't reconfigure each session.",
+      "acceptanceCriteria": [
+        "Capital value persisted",
+        "Alert thresholds persisted",
+        "ATR configuration persisted",
+        "Ladder level counts persisted",
+        "Settings load on app start",
+        "Settings stored in local JSON file (backend) and/or localStorage (frontend)",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 32,
+      "passes": false,
+      "notes": "Phase 4: Persistence"
+    },
+    {
+      "id": "US-051",
+      "title": "Keyboard Shortcuts",
+      "description": "As a trader, I want keyboard shortcuts for common actions so I can operate faster.",
+      "acceptanceCriteria": [
+        "Enter key in symbol field starts tracking",
+        "Escape key stops tracking",
+        "M key toggles mute",
+        "Shortcuts documented in tooltip or help modal",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 33,
+      "passes": false,
+      "notes": "Phase 4: Keyboard shortcuts"
+    },
+    {
+      "id": "US-052",
+      "title": "Error Handling and User Feedback",
+      "description": "As a trader, I want clear error messages so I understand when something goes wrong.",
+      "acceptanceCriteria": [
+        "Connection errors show specific message (e.g., 'Cannot connect to TWS on port 7496')",
+        "Data errors show fallback state (e.g., 'Waiting for market data...')",
+        "WebSocket disconnect shows reconnecting indicator",
+        "No crashes on unexpected data formats",
+        "Loading states shown during initial data fetch",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 34,
+      "passes": false,
+      "notes": "Phase 4: Error handling"
+    },
+    {
+      "id": "US-053",
+      "title": "Performance Optimization",
+      "description": "As a trader, I need the dashboard to update smoothly so I can rely on it during fast markets.",
+      "acceptanceCriteria": [
+        "UI updates at minimum 4 Hz (4 times per second) for price/depth",
+        "No visible lag or freezing during normal operation",
+        "React state updates batched appropriately",
+        "WebSocket message throttling if needed to prevent flooding",
+        "Memory usage stable over 2+ hour sessions",
+        "CPU usage reasonable (<30% on typical machine)",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Backend typecheck passes: cd backend && python -m py_compile main.py"
+      ],
+      "priority": 35,
+      "passes": false,
+      "notes": "Phase 4: Performance"
+    },
+    {
+      "id": "US-054",
+      "title": "Visual Polish and Branding",
+      "description": "As a trader, I want a professional-looking interface that matches the Edge Trading brand.",
+      "acceptanceCriteria": [
+        "Consistent black/green color theme throughout",
+        "Logo placeholder box in header (user will add logo later)",
+        "'Edge Trading Buddy' branding prominent",
+        "Smooth animations on data updates (not jarring)",
+        "Proper spacing and alignment throughout",
+        "No visual glitches or layout shifts during updates",
+        "Frontend typecheck passes: cd frontend && npm run typecheck",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 36,
+      "passes": false,
+      "notes": "Phase 4: Visual polish"
+    }
+  ]
+}

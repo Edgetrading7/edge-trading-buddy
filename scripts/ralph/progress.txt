@@ -1,0 +1,311 @@
+## Codebase Patterns
+- Frontend: React + Vite + TypeScript on port 5173, run with `npm run dev`
+- Backend: FastAPI + Python on port 8000, run with `uvicorn main:app --reload`
+- Frontend typecheck: `cd frontend && npm run typecheck`
+- Backend typecheck: `cd backend && python -m py_compile <filename>.py`
+- Git identity configured locally (not globally) for this repo
+- WebSocket: Backend endpoint at `/ws`, frontend hook at `useWebSocket.ts`
+- WebSocket types: All message types defined in `frontend/src/types/websocket.ts`
+- Use `useWebSocket` hook to get connectionStatus, marketData, startTracking, stopTracking
+- React components go in `frontend/src/components/` directory
+- Header component handles: symbol input, track/stop, timeframe, time display, connection status
+- Level2Ladder: Configurable via `numLevels` prop (default 15), uses Level2Entry[] from websocket types
+- Large order thresholds: 10k for "large", 20k for "huge" with glow and pulse effects
+- DepthScanner: Configurable via `numLevels` prop (default 50), uses deep_bid/ask_levels from MarketData
+- IBKR: IBKRConnectionManager in `backend/ibkr_connection.py` with auto-reconnect and status callbacks
+- IBKR ports: 7496 for TWS (live), 7497 for paper trading
+- MarketDepth: MarketDepthManager in `backend/market_depth.py` handles Level 2 subscriptions
+- Market depth uses `ib.reqMktDepth(contract, numRows, isSmartDepth=True)` for Level 2 data
+- ConnectionManager.start_tracking/stop_tracking are async methods (await them)
+
+---
+
+## 2026-01-25 - US-010
+- What was implemented: Project structure and dependencies setup
+- Files changed:
+  - Created `.gitignore` for Python/Node/IDE files
+  - Created `README.md` with setup instructions
+  - Created `frontend/` with React + Vite + TypeScript setup
+  - Created `backend/` with FastAPI structure
+  - Installed frontend dependencies: react, tailwindcss, lucide-react
+  - Listed backend dependencies: fastapi, uvicorn, websockets, ib_insync, pandas, numpy
+- **Learnings for future iterations:**
+  - Git identity needs to be configured locally since global config wasn't set
+  - Use `npm run typecheck` (not tsc directly) for frontend type checking
+  - Backend Python files should be checked with `python -m py_compile <filename>.py`
+  - Tailwind CSS configured in `tailwind.config.js` with content paths pointing to `./src/**/*.{js,ts,jsx,tsx}`
+---
+
+## 2026-01-25 - US-011
+- What was implemented: Mock data generator module for simulating IBKR data streams
+- Files changed:
+  - Created `backend/mock_data.py` - Full mock data generator module
+- **Learnings for future iterations:**
+  - Mock data module uses `USE_MOCK_DATA` environment variable (default: "true")
+  - `MockConfig` dataclass holds configurable parameters: main_levels (15), deep_levels (50), base_price, tick_size, momentum_bias, update_interval
+  - `MockDataGenerator.generate_snapshot()` returns a complete market data snapshot
+  - `MockDataGenerator.stream()` is a generator that yields snapshots at configured intervals
+  - `get_sample_data()` is a convenience function that returns a dictionary format suitable for JSON serialization
+  - Large orders (>10k) have 10% chance, huge orders (>20k) have 3% chance in mock data
+  - Momentum is calculated from a rolling 5-second window of price ticks
+---
+
+## 2026-01-25 - US-012
+- What was implemented: WebSocket connection infrastructure for real-time data streaming
+- Files changed:
+  - Modified `backend/main.py` - Added WebSocket endpoint at /ws with ConnectionManager class
+  - Created `frontend/src/hooks/useWebSocket.ts` - React hook for WebSocket with auto-reconnect
+  - Created `frontend/src/types/websocket.ts` - TypeScript types for all message formats
+  - Modified `frontend/src/App.tsx` - Added connection status indicator and mock mode badge
+- **Learnings for future iterations:**
+  - WebSocket endpoint uses asyncio.wait_for with 30s timeout for heartbeat detection
+  - Client sends ping every 15 seconds, expects pong within 5 seconds or considers connection stale
+  - Reconnection uses exponential backoff starting at 2s, max 30s
+  - Message types: `connection_status`, `market_data`, `pong`, `ping`, `error`, `tracking_status`
+  - Client messages: `ping`, `start_tracking` (with symbol), `stop_tracking`
+  - ConnectionManager handles tracking state and mock data generation
+  - Mock data streams at 1 second intervals when tracking is active
+  - TypeScript types are in `frontend/src/types/websocket.ts` for reuse across components
+---
+
+## 2026-01-25 - US-013
+- What was implemented: Main layout and header with trading controls
+- Files changed:
+  - Created `frontend/src/components/Header.tsx` - Header component with all controls
+  - Modified `frontend/src/App.tsx` - Integrated Header, restructured main layout
+- **Learnings for future iterations:**
+  - Components go in `frontend/src/components/` directory
+  - Header exposes props: connectionStatus, isMockMode, isTracking, trackingSymbol, onStartTracking, onStopTracking
+  - Symbol input auto-converts to uppercase via `toUpperCase()` on change
+  - CurrentTime component updates every second and auto-detects timezone via `Intl.DateTimeFormat().resolvedOptions().timeZone`
+  - Track/Stop button is disabled when no symbol is entered (uses `!symbolInput.trim()`)
+  - Timeframe state is local to Header (stored as string: "1m", "5m", "15m") - will need to be lifted/shared when implementing backend timeframe support
+  - ConnectionIndicator moved from App.tsx to Header.tsx to keep header self-contained
+---
+
+## 2026-01-25 - US-014
+- What was implemented: Current price display with momentum chevrons
+- Files changed:
+  - Created `frontend/src/components/CurrentPriceDisplay.tsx` - Price display with momentum chevrons
+  - Modified `frontend/src/App.tsx` - Integrated CurrentPriceDisplay component
+- **Learnings for future iterations:**
+  - CurrentPriceDisplay receives `price: number` and `momentum: MomentumData` as props
+  - MomentumData type from `types/websocket.ts` has `direction` ("bullish"/"bearish") and `strength` (1-3)
+  - Chevrons use `›` (bullish) and `‹` (bearish) characters for directional arrows
+  - Graduated sizing: smallest outside, largest adjacent to price (text-sm, text-base, text-lg)
+  - Glow effect via Tailwind's drop-shadow with rgba colors for green/red matching momentum direction
+  - Price uses 48px font size with monospace font for consistent digit alignment
+  - Color classes: green-500 for bullish, red-500 for bearish (both price and chevrons)
+---
+
+## 2026-01-25 - US-015
+- What was implemented: Main Level 2 Ladder with horizontal histogram layout
+- Files changed:
+  - Created `frontend/src/components/Level2Ladder.tsx` - Full Level 2 ladder component
+  - Modified `frontend/src/App.tsx` - Integrated Level2Ladder component
+- **Learnings for future iterations:**
+  - Level2Ladder accepts props: bidLevels, askLevels, bidPrice, askPrice, spread, numLevels (default 15)
+  - Bid levels are reversed so closest to center appears on right side of bid section
+  - Bar height is calculated as percentage of maxVolume across all levels
+  - `isWholeOrHalfDollar()` helper checks if price ends in .00 or .50 for bold formatting
+  - `formatVolume()` converts to thousands (e.g., 12000 → "12")
+  - Size tiers: "normal" (<10k), "large" (10k-20k), "huge" (>20k)
+  - Color saturation: green-700/red-700 (normal), green-500/red-500 (large), green-400/red-400 (huge)
+  - Large/huge orders get `animate-pulse` class and huge orders get glow via box-shadow
+  - SpreadIndicator uses SVG for H-shape with yellow-500 color
+  - Alternating gray shades (gray-400, gray-500) for price labels via isAlternate prop
+---
+
+## 2026-01-25 - US-016
+- What was implemented: Enhanced Spread H Indicator for better visibility and visual feedback
+- Files changed:
+  - Modified `frontend/src/components/Level2Ladder.tsx` - Enhanced SpreadIndicator component
+- **Learnings for future iterations:**
+  - SpreadIndicator component is embedded within Level2Ladder.tsx (not separate file)
+  - H width scales with spread: `Math.min(Math.max(spread * 300, 24), 80)` for 24-80px range
+  - SVG uses `strokeLinecap="round"` for polished rounded line caps
+  - Yellow glow effect: `drop-shadow-[0_0_4px_rgba(234,179,8,0.6)]` on SVG element
+  - Spread displayed with 3 decimal places: `${spread.toFixed(3)}` for precision (e.g., "$0.023")
+  - Bid price (green) and ask price (red) shown side-by-side with semibold font weight
+  - Container uses `min-w-[120px]` to ensure consistent layout width
+---
+
+## 2026-01-25 - US-017
+- What was implemented: Depth Scanner component for deeper order book visualization
+- Files changed:
+  - Created `frontend/src/components/DepthScanner.tsx` - Depth scanner component
+  - Modified `frontend/src/App.tsx` - Integrated DepthScanner component
+- **Learnings for future iterations:**
+  - DepthScanner is simplified version of Level2Ladder - no price/volume labels
+  - Uses `deep_bid_levels` and `deep_ask_levels` from MarketData (already defined in websocket types)
+  - Bar height is half of main ladder (h-12 vs h-24)
+  - Whole/half dollar markers are thin vertical lines (w-px h-14) with opacity-50
+  - No pulse animation on large orders (just glow for huge orders)
+  - Label uses uppercase tracking-wider text style: "DEPTH SCANNER"
+  - Mock data already generates 50 deep levels per side via MockConfig.deep_levels
+---
+
+## 2026-01-25 - US-018
+- What was implemented: VWAP Indicator showing VWAP value, percentage distance from price, and directional arrow
+- Files changed:
+  - Created `frontend/src/components/VwapIndicator.tsx` - VWAP indicator component
+  - Modified `frontend/src/App.tsx` - Integrated VwapIndicator below DepthScanner
+- **Learnings for future iterations:**
+  - VwapIndicator receives `currentPrice: number` and `vwap: number` as props
+  - VWAP data comes from `marketData.indicators.vwap` via WebSocket
+  - Uses lucide-react ArrowUp/ArrowDown icons for directional indicator
+  - Percentage distance formula: `((currentPrice - vwap) / vwap) * 100`
+  - Green color (text-green-500) when price >= VWAP, red (text-red-500) when below
+  - Glow effect consistent with other components using drop-shadow with rgba
+  - Positioned below DepthScanner in the main content area
+---
+
+## 2026-01-25 - US-019
+- What was implemented: EMA Column Display showing key moving averages in a vertical stack
+- Files changed:
+  - Created `frontend/src/components/EmaColumn.tsx` - EMA stack component with vertical layout
+  - Modified `frontend/src/App.tsx` - Integrated EmaColumn below VwapIndicator
+- **Learnings for future iterations:**
+  - EmaColumn receives props: currentPrice, ema9, ema20, vwap (all numbers)
+  - Uses `IndicatorRow` sub-component for each row (label + value)
+  - Color coding: green-500 if currentPrice >= indicator value, red-500 if below
+  - Current price row uses neutral gray styling (bg-gray-800, border-gray-600)
+  - Background colors: bg-green-950 (above) or bg-red-950 (below) for subtle distinction
+  - Fixed width (w-48) to keep compact column layout
+  - Note text at bottom reminds user that EMA/VWAP values are from previous candle close
+  - Indicator data already exists in `marketData.indicators` from WebSocket types
+---
+
+## 2026-01-25 - US-020
+- What was implemented: Position Calculator Panel with risk-based position sizing
+- Files changed:
+  - Created `frontend/src/components/PositionCalculator.tsx` - Position sizing calculator component
+  - Modified `frontend/src/App.tsx` - Integrated PositionCalculator alongside EmaColumn
+- **Learnings for future iterations:**
+  - PositionCalculator is self-contained with internal state for all inputs (capital, stopLoss, breakoutHigh, actualEntry)
+  - Capital is persisted to localStorage using key `edgeTrading_capital`
+  - Position size formula: `floor(Capital * 0.02 / (Actual Entry - Stop Loss))`
+  - Color coding: Stop Loss (red-400/red-700), Breakout High (orange-400/orange-700), Actual Entry (green-400/green-600 with glow)
+  - Input fields use type="number" with step="0.01" for decimal precision
+  - Position size displayed prominently in large text (text-3xl) with share count
+  - useMemo used for calculations to avoid recalculating on every render
+  - useEffect used for localStorage persistence when capital changes
+  - Component placed side-by-side with EmaColumn using `flex gap-4 flex-wrap`
+---
+
+## 2026-01-25 - US-021
+- What was implemented: ATR-Based Stop Loss Alternatives with configurable parameters
+- Files changed:
+  - Modified `frontend/src/components/PositionCalculator.tsx` - Added ATR configuration and stop loss alternatives
+  - Modified `frontend/src/App.tsx` - Pass ATR value from market data to PositionCalculator
+- **Learnings for future iterations:**
+  - PositionCalculator now accepts optional `atr` prop from market data
+  - ATR configuration state: atrInterval (dropdown) and atrPeriods (input), both persisted to localStorage
+  - localStorage keys: `edgeTrading_atrInterval` and `edgeTrading_atrPeriods`
+  - ATR intervals available: '1m', '5m', '15m', '30m', '1h' (default: '5m')
+  - Default periods: 10 (configurable 1-50)
+  - ATR-based stop calculations: 0.5 ATR Stop and 1.0 ATR Stop = Actual Entry - (multiplier * ATR)
+  - Warning logic: isTooTight = userRisk < (0.5 * atr) where userRisk = actualEntry - stopLoss
+  - Warning uses AlertTriangle icon from lucide-react with yellow/amber styling
+  - ATR displayed in yellow-400 color to distinguish from other indicators
+  - Mock data already includes ATR in indicators (2-5% of price, e.g., $0.10-$0.25 for $5 stock)
+---
+
+## 2026-01-25 - US-022
+- What was implemented: Targets Panel showing profit targets calculated from entry price
+- Files changed:
+  - Modified `frontend/src/components/PositionCalculator.tsx` - Added Targets section with target calculations
+- **Learnings for future iterations:**
+  - Targets section is integrated into PositionCalculator since it needs access to the same state (actualEntry, riskPerShare, positionSize)
+  - Target calculations use useMemo dependent on actualEntry and calculations
+  - 1:1 Target formula: Actual Entry + Risk/Share
+  - 1:2 Target formula: Actual Entry + (Risk/Share * 2)
+  - $0.18 Target formula: Actual Entry + 0.18 (fixed gain)
+  - Profit amounts calculated as: Position Size * gain per share
+  - Header shows "Targets (from $X.XX)" with the actual entry price
+  - All target values use green-400 color, profit amounts use green-500 color
+  - $0.18 target uses actualEntryNum > 0 condition instead of hasValidTargets since it doesn't require stopLoss
+  - Gray-600 color used for disabled/invalid state values
+---
+
+## 2026-01-25 - US-023
+- What was implemented: Reference Data Display showing first 15-minute candle open/close values
+- Files changed:
+  - Created `frontend/src/components/ReferenceData.tsx` - Reference data component
+  - Modified `frontend/src/App.tsx` - Integrated ReferenceData alongside EmaColumn and PositionCalculator
+- **Learnings for future iterations:**
+  - ReferenceData receives props: first15mOpen, first15mClose (numbers)
+  - Data comes from `marketData.indicators.first_15m_open` and `first_15m_close` (already defined in websocket types)
+  - hasData check uses `first15mOpen > 0 && first15mClose > 0` to determine if data is available
+  - Bullish/bearish indicator shows green ▲ or red ▼ based on close vs open comparison
+  - Waiting state shows "after 9:45 AM EST" hint since that's when first 15m candle completes
+  - Component uses same fixed width (w-48) as EmaColumn for consistent layout
+  - Positioned in the flex row alongside EmaColumn and PositionCalculator
+---
+
+## 2026-01-25 - US-024
+- What was implemented: TradingView Chart Placeholder with dashed border and appropriate sizing
+- Files changed:
+  - Created `frontend/src/components/TradingViewPlaceholder.tsx` - Placeholder component
+  - Modified `frontend/src/App.tsx` - Integrated TradingViewPlaceholder after EMA/Calculator row
+- **Learnings for future iterations:**
+  - TradingViewPlaceholder receives optional `height` prop (default 200px)
+  - Uses Tailwind `border-dashed border-2 border-gray-600` for dashed border styling
+  - Background uses `bg-gray-900/50` for subtle semi-transparent appearance
+  - Centered text uses `font-mono` for the bracket-style placeholder text
+  - Note about MACD configuration included in muted gray text below main text
+  - Positioned at the bottom of the trading content area after indicators/calculator
+---
+
+## 2026-01-25 - US-025
+- What was implemented: Legend component explaining visual encoding
+- Files changed:
+  - Created `frontend/src/components/Legend.tsx` - Legend component with color-coded items
+  - Modified `frontend/src/App.tsx` - Integrated Legend in footer section
+- **Learnings for future iterations:**
+  - Legend component accepts optional `className` prop for customization
+  - Uses small color swatches (w-3 h-3 rounded-sm) next to descriptive text
+  - Positioned in `<footer>` element at bottom of page with border-t separator
+  - Muted text color (text-gray-500) and small size (text-xs) keeps it unobtrusive
+  - Glow effect on "Wall Detected" swatch uses box-shadow for visual example
+  - Legend items use flex-wrap and gap-x-6 gap-y-1 for responsive layout
+---
+
+## 2026-01-25 - US-030
+- What was implemented: IBKR Connection Manager for TWS connection lifecycle
+- Files changed:
+  - Created `backend/ibkr_connection.py` - Full connection manager module with auto-reconnect
+- **Learnings for future iterations:**
+  - IBKRConnectionManager uses ib_insync library for TWS communication
+  - Default TWS port is 7496 (7497 for paper trading)
+  - ConnectionConfig dataclass holds: host, port, client_id, readonly, timeout
+  - ConnectionStatus enum: DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, ERROR
+  - Auto-reconnect uses exponential backoff: starting at 2s, max 30s delay
+  - on_status_change and on_error are async callbacks for WebSocket broadcasting
+  - ib_insync runs its own event loop, so _connect_async uses run_in_executor
+  - disconnectedEvent triggers reconnection when _should_reconnect is True
+  - disconnect() sets shutdown_event to gracefully stop reconnection loop
+  - create_connection_manager() factory function registers global instance
+  - Use get_connection_manager() to retrieve the active instance
+---
+
+## 2026-01-25 - US-031
+- What was implemented: Level 2 Data Stream for market depth from IBKR
+- Files changed:
+  - Created `backend/market_depth.py` - MarketDepthManager class for Level 2 subscriptions
+  - Modified `backend/main.py` - Integrated market depth with WebSocket, added startup/shutdown events
+- **Learnings for future iterations:**
+  - MarketDepthManager encapsulates all market depth subscription logic
+  - Uses `ib.reqMktDepth(contract, numRows, isSmartDepth=True)` for Level 2 data
+  - ib_insync provides `ticker.domBids` and `ticker.domAsks` as lists of DOMLevel objects
+  - Each DOMLevel has: price, size, marketMaker attributes
+  - Separate subscriptions for main ladder (15 rows) and depth scanner (50 rows)
+  - `ticker.updateEvent` callback fires on any depth update
+  - Bids sorted descending (highest first), asks sorted ascending (lowest first)
+  - Symbol changes handled by canceling old subscription before creating new
+  - `serialize_market_depth()` converts MarketDepthData to JSON-compatible dict
+  - ConnectionManager.start_tracking and stop_tracking are now async methods
+  - FastAPI startup/shutdown events handle IBKR connection lifecycle
+  - New WebSocket message type: "market_depth" for Level 2 updates
+  - New WebSocket message type: "ibkr_status" for IBKR connection state
+---
