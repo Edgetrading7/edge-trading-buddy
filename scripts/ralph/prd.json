@@ -443,7 +443,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 25,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 2: Mock/live toggle"
     },
     {
@@ -460,7 +460,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 26,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 3: Wall detection"
     },
     {
@@ -477,7 +477,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 27,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 3: Iceberg detection"
     },
     {
@@ -495,7 +495,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 28,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 3: Alert banners"
     },
     {
@@ -515,7 +515,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 29,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 3: Price crossing alerts"
     },
     {

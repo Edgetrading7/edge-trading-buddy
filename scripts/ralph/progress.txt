@@ -28,6 +28,16 @@
 - First 15m candle: HistoricalDataManager.request_first_15m_candle() fetches 9:30-9:45 AM bar
 - First 15m timing: Uses zoneinfo.ZoneInfo("America/New_York") and dt_time(9, 45, 0) to check availability
 - First 15m update via WebSocket: "first_15m_update" message with symbol, open_price, close_price, is_available
+- Large Order Detection: LargeOrderDetector in `backend/large_order_detection.py` detects walls in order book
+- Large order config update via WebSocket: send "update_large_order_config" with large_threshold and huge_threshold
+- Large order alert via WebSocket: "large_order_alert" with bid_wall_count, ask_wall_count, bid_walls, ask_walls
+- Stacked Wall Detection: StackedWallDetector in `backend/stacked_wall_detection.py` detects iceberg formations
+- Stacked wall config: min_consecutive_levels (3), volume_growth_ratio (1.5), min_volume_threshold (5000)
+- Stacked wall alert via WebSocket: "stacked_wall_alert" with has_bid_stack, has_ask_stack, bid_stacks, ask_stacks
+- Price Crossing Alerts: PriceCrossingDetector in `backend/price_crossing_alerts.py` detects when price crosses key levels
+- Price crossing levels: update_price_levels message with stop_loss, actual_entry, risk_per_share
+- Price crossing alert via WebSocket: "price_crossing_alert" with level, level_price, current_price, direction, message
+- Hysteresis: Alerts reset when price moves back 1% from crossed level (configurable via hysteresis_ratio)
 
 ---
 
@@ -423,4 +433,99 @@
   - New WebSocket message type: "first_15m_update" with symbol, open_price, close_price, is_available
   - Request triggered on start_tracking after ATR/EMA request
   - HistoricalDataManager now accepts optional on_first_15m_update callback
+---
+
+## 2026-01-25 - US-038
+- What was implemented: Data Source Toggle - Enhanced frontend to display which data mode is active
+- Files changed:
+  - Modified `frontend/src/components/Header.tsx` - Updated data mode indicator to show both "MOCK DATA" and "LIVE DATA" states
+- **Learnings for future iterations:**
+  - USE_MOCK_DATA environment variable was already implemented in `backend/mock_data.py` (line 14)
+  - `is_mock_mode_enabled()` function in mock_data.py returns the current mode state
+  - Backend main.py already uses `is_mock_mode_enabled()` to toggle between mock and IBKR data
+  - Frontend receives `mock_mode` flag via WebSocket `connection_status` message
+  - Header now shows "MOCK DATA" (yellow) or "LIVE DATA" (green) indicator always visible
+  - Switching modes requires backend restart (set USE_MOCK_DATA=true or USE_MOCK_DATA=false)
+  - Default is USE_MOCK_DATA=true for development convenience
+---
+
+## 2026-01-25 - US-040
+- What was implemented: Large Order Detection for detecting walls in order book
+- Files changed:
+  - Created `backend/large_order_detection.py` - LargeOrderDetector class with configurable thresholds
+  - Modified `backend/main.py` - Integrated detector with market depth updates
+  - Modified `frontend/src/types/websocket.ts` - Added LargeOrderAlert, LargeOrderConfig types
+  - Modified `frontend/src/hooks/useWebSocket.ts` - Added alert state and threshold update function
+  - Created `frontend/src/components/LargeOrderSettings.tsx` - Settings UI with localStorage persistence
+  - Modified `frontend/src/App.tsx` - Added settings button and wall alert banners
+- **Learnings for future iterations:**
+  - LargeOrderDetector analyzes MarketDepthData for orders >= thresholds
+  - LargeOrderConfig dataclass holds large_order_threshold (10k default) and huge_order_threshold (20k default)
+  - LargeOrderAlert includes bid_wall_count, ask_wall_count, and lists of LargeOrderInfo
+  - Detector only fires callback when wall count changes (avoids spam)
+  - For mock mode, need to convert MockLevel2Entry to Level2Entry before analysis
+  - New WebSocket messages: "large_order_alert" (server->client), "update_large_order_config" (client->server)
+  - Settings stored in localStorage: edgeTrading_largeOrderThreshold, edgeTrading_hugeOrderThreshold
+  - Settings component loads from localStorage on mount and syncs to backend
+  - Visual banners use green (bid wall/support) and red (ask wall/resistance) styling
+---
+
+## 2026-01-25 - US-041
+- What was implemented: Stacked Wall (Iceberg Formation) Detection
+- Files changed:
+  - Created `backend/stacked_wall_detection.py` - StackedWallDetector class with iceberg formation detection
+  - Modified `backend/main.py` - Integrated detector with market depth updates
+  - Modified `frontend/src/types/websocket.ts` - Added StackedWallAlert, StackedWallConfig types
+  - Modified `frontend/src/hooks/useWebSocket.ts` - Added alert state and config update function
+- **Learnings for future iterations:**
+  - StackedWallDetector analyzes order book for consecutive levels with progressively larger volume
+  - StackedWallConfig holds: min_consecutive_levels (3), volume_growth_ratio (1.5), min_volume_threshold (5000)
+  - Detection logic: each level must be >= volume_growth_ratio * previous level size
+  - StackedWallInfo contains: side ("bid"/"ask"), start_price, end_price, levels[], total_volume, peak_volume
+  - Bids analyzed from highest to lowest (moving away from spread)
+  - Asks analyzed from lowest to highest (moving away from spread)
+  - Detector only fires callback when stack detection state changes
+  - New WebSocket messages: "stacked_wall_alert" (server->client), "update_stacked_wall_config" (client->server)
+  - Frontend receives stackedWallAlert, stackedWallConfig via useWebSocket hook
+  - updateStackedWallConfig(minLevels, growthRatio, minVolume) sends config to backend
+---
+
+## 2026-01-25 - US-042
+- What was implemented: Alert Banner Display for walls and iceberg formations
+- Files changed:
+  - Created `frontend/src/components/AlertBanner.tsx` - Alert banner component
+  - Modified `frontend/src/App.tsx` - Integrated AlertBanner, added stackedWallAlert from hook
+- **Learnings for future iterations:**
+  - AlertBanner receives largeOrderAlert and stackedWallAlert as props
+  - Component returns null when no alerts are active (auto-hides when conditions clear)
+  - Green banners for bid walls (support), red for ask walls (resistance)
+  - Stacked wall banners have distinct styling: border-2, animate-pulse, glow shadow, larger text
+  - Stacked wall banner shows "STACKED WALL DETECTED" with side indicator (BID SIDE/ASK SIDE)
+  - Banners include details: count, level count, total volume
+  - formatVolume() helper converts to thousands (e.g., 12500 -> "12.5k")
+  - AlertBanner positioned above main content area for prominence
+  - stackedWallAlert was already in useWebSocket hook but not used in App.tsx until now
+---
+
+## 2026-01-25 - US-043
+- What was implemented: Price Crossing Alerts - alerts when price crosses key trading levels
+- Files changed:
+  - Created `backend/price_crossing_alerts.py` - PriceCrossingDetector class with hysteresis
+  - Modified `backend/main.py` - Integrated detector with tick updates and WebSocket messages
+  - Modified `frontend/src/types/websocket.ts` - Added PriceCrossingAlert, PriceCrossingLevel types
+  - Modified `frontend/src/hooks/useWebSocket.ts` - Added alert state and updatePriceLevels function
+  - Created `frontend/src/components/PriceCrossingAlertBanner.tsx` - Visual alert banner component
+  - Modified `frontend/src/components/PositionCalculator.tsx` - Added onLevelsChange callback
+  - Modified `frontend/src/App.tsx` - Integrated PriceCrossingAlertBanner, connected PositionCalculator
+- **Learnings for future iterations:**
+  - PriceCrossingDetector tracks 4 levels: stop_loss, target_1_1, target_1_2, target_018
+  - AlertLevel enum and CrossDirection enum define the alert types
+  - LevelState dataclass tracks: last_price, crossed (bool), cross_price for each level
+  - Hysteresis prevents spam: alert resets only when price moves 1% back from crossed level
+  - Stop loss alerts on downward crossing, targets alert on upward crossing
+  - Price levels must be sent from frontend via update_price_levels WebSocket message
+  - PositionCalculator.onLevelsChange callback sends levels to backend when they change
+  - PriceCrossingAlertBanner auto-dismisses after 5 seconds with animation
+  - Different styling per level: red for stop_loss, green/emerald for targets
+  - Price crossing is checked in _on_tick_update (live) and generate_market_data (mock)
 ---
