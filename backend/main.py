@@ -50,7 +50,9 @@ from historical_data import (
     HistoricalDataManager,
     ATRConfig,
     ATRData,
+    EMAData,
     serialize_atr_data,
+    serialize_ema_data,
 )
 
 app = FastAPI(
@@ -149,6 +151,10 @@ class ConnectionManager:
         """Handle ATR updates from historical data."""
         await self.broadcast(serialize_atr_data(data))
 
+    async def _on_ema_update(self, data: EMAData) -> None:
+        """Handle EMA updates from historical data."""
+        await self.broadcast(serialize_ema_data(data))
+
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
         if is_mock_mode_enabled():
@@ -176,10 +182,11 @@ class ConnectionManager:
             )
             # Initialize momentum calculator for live mode
             self._momentum_calculator = MomentumCalculator()
-            # Initialize historical data manager for ATR
+            # Initialize historical data manager for ATR and EMA
             self._historical_data_manager = HistoricalDataManager(
                 ib=self._ibkr_manager.ib,
                 on_atr_update=self._on_atr_update,
+                on_ema_update=self._on_ema_update,
             )
         return success
 
@@ -370,6 +377,7 @@ async def shutdown_event() -> None:
 #   - error: { type: "error", message: string }
 #   - tracking_status: { type: "tracking_status", tracking: bool, symbol: string | null }
 #   - atr_update: { type: "atr_update", symbol: string, atr: float, interval: string, periods: int }
+#   - ema_update: { type: "ema_update", symbol: string, ema9: float, ema20: float, interval: string }
 #
 # Inbound (client -> server):
 #   - ping: { type: "ping", timestamp: number }
