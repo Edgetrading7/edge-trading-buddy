@@ -5,6 +5,7 @@ import type {
   MarketData,
   ClientMessage,
   LargeOrderAlert,
+  StackedWallAlert,
 } from '../types/websocket';
 
 const WS_URL = 'ws://localhost:8000/ws';
@@ -25,6 +26,9 @@ export interface UseWebSocketReturn {
   largeOrderAlert: LargeOrderAlert | null;
   largeOrderThresholds: { large: number; huge: number };
   updateLargeOrderThresholds: (large: number, huge: number) => void;
+  stackedWallAlert: StackedWallAlert | null;
+  stackedWallConfig: { minLevels: number; growthRatio: number; minVolume: number };
+  updateStackedWallConfig: (minLevels: number, growthRatio: number, minVolume: number) => void;
 }
 
 export function useWebSocket(): UseWebSocketReturn {
@@ -38,6 +42,12 @@ export function useWebSocket(): UseWebSocketReturn {
   const [largeOrderThresholds, setLargeOrderThresholds] = useState({
     large: 10000,
     huge: 20000,
+  });
+  const [stackedWallAlert, setStackedWallAlert] = useState<StackedWallAlert | null>(null);
+  const [stackedWallConfig, setStackedWallConfig] = useState({
+    minLevels: 3,
+    growthRatio: 1.5,
+    minVolume: 5000,
   });
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -160,6 +170,18 @@ export function useWebSocket(): UseWebSocketReturn {
               huge: message.huge_order_threshold,
             });
             break;
+
+          case 'stacked_wall_alert':
+            setStackedWallAlert(message);
+            break;
+
+          case 'stacked_wall_config':
+            setStackedWallConfig({
+              minLevels: message.min_consecutive_levels,
+              growthRatio: message.volume_growth_ratio,
+              minVolume: message.min_volume_threshold,
+            });
+            break;
         }
       } catch (e) {
         console.error('Failed to parse WebSocket message:', e);
@@ -214,6 +236,7 @@ export function useWebSocket(): UseWebSocketReturn {
     sendMessage({ type: 'stop_tracking' });
     setMarketData(null);
     setLargeOrderAlert(null);
+    setStackedWallAlert(null);
   }, [sendMessage]);
 
   const updateLargeOrderThresholds = useCallback(
@@ -225,6 +248,20 @@ export function useWebSocket(): UseWebSocketReturn {
       });
       // Optimistically update local state
       setLargeOrderThresholds({ large, huge });
+    },
+    [sendMessage]
+  );
+
+  const updateStackedWallConfig = useCallback(
+    (minLevels: number, growthRatio: number, minVolume: number) => {
+      sendMessage({
+        type: 'update_stacked_wall_config',
+        min_consecutive_levels: minLevels,
+        volume_growth_ratio: growthRatio,
+        min_volume_threshold: minVolume,
+      });
+      // Optimistically update local state
+      setStackedWallConfig({ minLevels, growthRatio, minVolume });
     },
     [sendMessage]
   );
@@ -241,5 +278,8 @@ export function useWebSocket(): UseWebSocketReturn {
     largeOrderAlert,
     largeOrderThresholds,
     updateLargeOrderThresholds,
+    stackedWallAlert,
+    stackedWallConfig,
+    updateStackedWallConfig,
   };
 }

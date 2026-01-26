@@ -62,6 +62,12 @@ from large_order_detection import (
     LargeOrderAlert,
     serialize_large_order_alert,
 )
+from stacked_wall_detection import (
+    StackedWallDetector,
+    StackedWallConfig,
+    StackedWallAlert,
+    serialize_stacked_wall_alert,
+)
 
 app = FastAPI(
     title="Edge Trading Buddy",
@@ -94,6 +100,7 @@ class ConnectionManager:
         self._momentum_calculator: MomentumCalculator | None = None
         self._historical_data_manager: HistoricalDataManager | None = None
         self._large_order_detector: LargeOrderDetector | None = None
+        self._stacked_wall_detector: StackedWallDetector | None = None
         self._main_num_rows: int = 15  # Default main ladder rows
         self._deep_num_rows: int = 50  # Default depth scanner rows
 
@@ -146,6 +153,10 @@ class ConnectionManager:
         if self._large_order_detector:
             await self._large_order_detector.analyze(data)
 
+        # Analyze for stacked wall (iceberg) formations
+        if self._stacked_wall_detector:
+            await self._stacked_wall_detector.analyze(data)
+
     async def _on_vwap_update(self, data: VwapData) -> None:
         """Handle VWAP updates from RT Volume."""
         await self.broadcast(serialize_vwap_data(data))
@@ -175,6 +186,10 @@ class ConnectionManager:
     async def _on_large_order_alert(self, alert: LargeOrderAlert) -> None:
         """Handle large order detection alerts."""
         await self.broadcast(serialize_large_order_alert(alert))
+
+    async def _on_stacked_wall_alert(self, alert: StackedWallAlert) -> None:
+        """Handle stacked wall (iceberg) detection alerts."""
+        await self.broadcast(serialize_stacked_wall_alert(alert))
 
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
@@ -214,10 +229,18 @@ class ConnectionManager:
             self._large_order_detector = LargeOrderDetector(
                 on_alert=self._on_large_order_alert,
             )
+            # Initialize stacked wall (iceberg) detector
+            self._stacked_wall_detector = StackedWallDetector(
+                on_alert=self._on_stacked_wall_alert,
+            )
         return success
 
     async def shutdown_ibkr(self) -> None:
         """Shutdown IBKR connection."""
+        if self._stacked_wall_detector:
+            self._stacked_wall_detector.stop_tracking()
+        self._stacked_wall_detector = None
+
         if self._large_order_detector:
             self._large_order_detector.stop_tracking()
         self._large_order_detector = None
@@ -262,6 +285,13 @@ class ConnectionManager:
             )
         self._large_order_detector.start_tracking(self._tracking_symbol)
 
+        # Initialize stacked wall (iceberg) detector for both modes
+        if not self._stacked_wall_detector:
+            self._stacked_wall_detector = StackedWallDetector(
+                on_alert=self._on_stacked_wall_alert,
+            )
+        self._stacked_wall_detector.start_tracking(self._tracking_symbol)
+
         if is_mock_mode_enabled():
             self._mock_generator = MockDataGenerator()
             self._mock_generator.set_base_price(5.00)
@@ -300,6 +330,10 @@ class ConnectionManager:
 
     async def stop_tracking(self) -> None:
         """Stop tracking."""
+        # Stop stacked wall (iceberg) detector
+        if self._stacked_wall_detector:
+            self._stacked_wall_detector.stop_tracking()
+
         # Stop large order detector
         if self._large_order_detector:
             self._large_order_detector.stop_tracking()
@@ -360,6 +394,34 @@ class ConnectionManager:
             }
         return {"large_order_threshold": 10000, "huge_order_threshold": 20000}
 
+    def update_stacked_wall_config(
+        self,
+        min_consecutive_levels: int = 3,
+        volume_growth_ratio: float = 1.5,
+        min_volume_threshold: int = 5000,
+    ) -> None:
+        """Update stacked wall (iceberg) detection configuration."""
+        if self._stacked_wall_detector:
+            self._stacked_wall_detector.update_parameters(
+                min_consecutive_levels=min_consecutive_levels,
+                volume_growth_ratio=volume_growth_ratio,
+                min_volume_threshold=min_volume_threshold,
+            )
+
+    def get_stacked_wall_config(self) -> dict[str, int | float]:
+        """Get current stacked wall detection configuration."""
+        if self._stacked_wall_detector:
+            return {
+                "min_consecutive_levels": self._stacked_wall_detector.config.min_consecutive_levels,
+                "volume_growth_ratio": self._stacked_wall_detector.config.volume_growth_ratio,
+                "min_volume_threshold": self._stacked_wall_detector.config.min_volume_threshold,
+            }
+        return {
+            "min_consecutive_levels": 3,
+            "volume_growth_ratio": 1.5,
+            "min_volume_threshold": 5000,
+        }
+
     @property
     def is_tracking(self) -> bool:
         """Check if tracking is active."""
@@ -401,6 +463,29 @@ class ConnectionManager:
                     ],
                 )
                 await self._large_order_detector.analyze(mock_depth)
+
+            # Analyze mock data for stacked wall formations
+            if self._stacked_wall_detector:
+                mock_depth_for_stacks = MarketDepthData(
+                    symbol=snapshot.symbol,
+                    bid_levels=[
+                        Level2Entry(price=lvl.price, size=lvl.size)
+                        for lvl in snapshot.bid_levels
+                    ],
+                    ask_levels=[
+                        Level2Entry(price=lvl.price, size=lvl.size)
+                        for lvl in snapshot.ask_levels
+                    ],
+                    deep_bid_levels=[
+                        Level2Entry(price=lvl.price, size=lvl.size)
+                        for lvl in snapshot.deep_bid_levels
+                    ],
+                    deep_ask_levels=[
+                        Level2Entry(price=lvl.price, size=lvl.size)
+                        for lvl in snapshot.deep_ask_levels
+                    ],
+                )
+                await self._stacked_wall_detector.analyze(mock_depth_for_stacks)
 
             return _serialize_market_data(snapshot)
 
@@ -470,6 +555,8 @@ async def shutdown_event() -> None:
 #   - first_15m_update: { type: "first_15m_update", symbol: string, open_price: float, close_price: float, is_available: bool }
 #   - large_order_alert: { type: "large_order_alert", symbol: string, bid_wall_count: int, ask_wall_count: int, ... }
 #   - large_order_config: { type: "large_order_config", large_order_threshold: int, huge_order_threshold: int }
+#   - stacked_wall_alert: { type: "stacked_wall_alert", symbol: string, has_bid_stack: bool, has_ask_stack: bool, ... }
+#   - stacked_wall_config: { type: "stacked_wall_config", min_consecutive_levels: int, volume_growth_ratio: float, min_volume_threshold: int }
 #
 # Inbound (client -> server):
 #   - ping: { type: "ping", timestamp: number }
@@ -477,6 +564,7 @@ async def shutdown_event() -> None:
 #   - stop_tracking: { type: "stop_tracking" }
 #   - update_atr_config: { type: "update_atr_config", interval: string, periods: int }
 #   - update_large_order_config: { type: "update_large_order_config", large_threshold: int, huge_threshold: int }
+#   - update_stacked_wall_config: { type: "update_stacked_wall_config", min_consecutive_levels: int, volume_growth_ratio: float, min_volume_threshold: int }
 
 
 @app.websocket("/ws")
@@ -569,6 +657,25 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                         {
                             "type": "large_order_config",
                             **manager.get_large_order_config(),
+                        },
+                        websocket,
+                    )
+
+                elif msg_type == "update_stacked_wall_config":
+                    # Update stacked wall (iceberg) detection configuration
+                    min_levels = message.get("min_consecutive_levels", 3)
+                    growth_ratio = message.get("volume_growth_ratio", 1.5)
+                    min_volume = message.get("min_volume_threshold", 5000)
+                    manager.update_stacked_wall_config(
+                        min_consecutive_levels=min_levels,
+                        volume_growth_ratio=growth_ratio,
+                        min_volume_threshold=min_volume,
+                    )
+                    # Send confirmation with current config
+                    await manager.send_personal_message(
+                        {
+                            "type": "stacked_wall_config",
+                            **manager.get_stacked_wall_config(),
                         },
                         websocket,
                     )

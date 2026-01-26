@@ -51,6 +51,40 @@ export interface LargeOrderConfig {
   huge_order_threshold: number;
 }
 
+// Stacked wall (iceberg formation) detection
+export interface StackedLevel {
+  price: number;
+  size: number;
+  growth_ratio: number;
+}
+
+export interface StackedWallInfo {
+  side: 'bid' | 'ask';
+  start_price: number;
+  end_price: number;
+  levels: StackedLevel[];
+  total_volume: number;
+  peak_volume: number;
+  level_count: number;
+}
+
+export interface StackedWallAlert {
+  type: 'stacked_wall_alert';
+  symbol: string;
+  has_bid_stack: boolean;
+  has_ask_stack: boolean;
+  bid_stacks: StackedWallInfo[];
+  ask_stacks: StackedWallInfo[];
+  total_stacks: number;
+}
+
+export interface StackedWallConfig {
+  type: 'stacked_wall_config';
+  min_consecutive_levels: number;
+  volume_growth_ratio: number;
+  min_volume_threshold: number;
+}
+
 // Full market data snapshot
 export interface MarketData {
   type: 'market_data';
@@ -105,7 +139,9 @@ export type ServerMessage =
   | ErrorMessage
   | TrackingStatusMessage
   | LargeOrderAlert
-  | LargeOrderConfig;
+  | LargeOrderConfig
+  | StackedWallAlert
+  | StackedWallConfig;
 
 // Client -> Server messages
 export interface StartTrackingMessage {
@@ -128,9 +164,17 @@ export interface UpdateLargeOrderConfigMessage {
   huge_threshold: number;
 }
 
+export interface UpdateStackedWallConfigMessage {
+  type: 'update_stacked_wall_config';
+  min_consecutive_levels: number;
+  volume_growth_ratio: number;
+  min_volume_threshold: number;
+}
+
 // Union type for all client messages
 export type ClientMessage =
   | StartTrackingMessage
   | StopTrackingMessage
   | ClientPingMessage
-  | UpdateLargeOrderConfigMessage;
+  | UpdateLargeOrderConfigMessage
+  | UpdateStackedWallConfigMessage;
