@@ -40,6 +40,12 @@ from tick_data import (
     TickData,
     serialize_tick_data,
 )
+from momentum import (
+    MomentumCalculator,
+    MomentumConfig,
+    MomentumData,
+    serialize_momentum_data,
+)
 
 app = FastAPI(
     title="Edge Trading Buddy",
@@ -69,6 +75,7 @@ class ConnectionManager:
         self._depth_manager: MarketDepthManager | None = None
         self._rt_volume_manager: RTVolumeManager | None = None
         self._tick_data_manager: TickDataManager | None = None
+        self._momentum_calculator: MomentumCalculator | None = None
         self._main_num_rows: int = 15  # Default main ladder rows
         self._deep_num_rows: int = 50  # Default depth scanner rows
 
@@ -125,6 +132,12 @@ class ConnectionManager:
         """Handle tick data updates (price, bid, ask, spread)."""
         await self.broadcast(serialize_tick_data(data))
 
+        # Feed price tick to momentum calculator
+        if self._momentum_calculator and data.last_price > 0:
+            momentum_data = self._momentum_calculator.add_tick(data.last_price)
+            if momentum_data:
+                await self.broadcast(serialize_momentum_data(momentum_data))
+
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
         if is_mock_mode_enabled():
@@ -150,10 +163,16 @@ class ConnectionManager:
                 ib=self._ibkr_manager.ib,
                 on_tick_update=self._on_tick_update,
             )
+            # Initialize momentum calculator for live mode
+            self._momentum_calculator = MomentumCalculator()
         return success
 
     async def shutdown_ibkr(self) -> None:
         """Shutdown IBKR connection."""
+        if self._momentum_calculator:
+            self._momentum_calculator.stop_tracking()
+        self._momentum_calculator = None
+
         if self._tick_data_manager and self._tick_data_manager.is_subscribed:
             await self._tick_data_manager.unsubscribe()
         self._tick_data_manager = None
@@ -200,9 +219,18 @@ class ConnectionManager:
                 await self._tick_data_manager.subscribe(
                     symbol=self._tracking_symbol,
                 )
+            # Start momentum tracking
+            if self._momentum_calculator:
+                self._momentum_calculator.start_tracking(
+                    symbol=self._tracking_symbol,
+                )
 
     async def stop_tracking(self) -> None:
         """Stop tracking."""
+        # Stop momentum calculator
+        if self._momentum_calculator:
+            self._momentum_calculator.stop_tracking()
+
         # Cancel tick data subscription if active
         if self._tick_data_manager and self._tick_data_manager.is_subscribed:
             await self._tick_data_manager.unsubscribe()
