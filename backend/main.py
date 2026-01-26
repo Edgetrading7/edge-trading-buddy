@@ -46,6 +46,12 @@ from momentum import (
     MomentumData,
     serialize_momentum_data,
 )
+from historical_data import (
+    HistoricalDataManager,
+    ATRConfig,
+    ATRData,
+    serialize_atr_data,
+)
 
 app = FastAPI(
     title="Edge Trading Buddy",
@@ -76,6 +82,7 @@ class ConnectionManager:
         self._rt_volume_manager: RTVolumeManager | None = None
         self._tick_data_manager: TickDataManager | None = None
         self._momentum_calculator: MomentumCalculator | None = None
+        self._historical_data_manager: HistoricalDataManager | None = None
         self._main_num_rows: int = 15  # Default main ladder rows
         self._deep_num_rows: int = 50  # Default depth scanner rows
 
@@ -138,6 +145,10 @@ class ConnectionManager:
             if momentum_data:
                 await self.broadcast(serialize_momentum_data(momentum_data))
 
+    async def _on_atr_update(self, data: ATRData) -> None:
+        """Handle ATR updates from historical data."""
+        await self.broadcast(serialize_atr_data(data))
+
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
         if is_mock_mode_enabled():
@@ -165,10 +176,19 @@ class ConnectionManager:
             )
             # Initialize momentum calculator for live mode
             self._momentum_calculator = MomentumCalculator()
+            # Initialize historical data manager for ATR
+            self._historical_data_manager = HistoricalDataManager(
+                ib=self._ibkr_manager.ib,
+                on_atr_update=self._on_atr_update,
+            )
         return success
 
     async def shutdown_ibkr(self) -> None:
         """Shutdown IBKR connection."""
+        if self._historical_data_manager:
+            self._historical_data_manager.stop_tracking()
+        self._historical_data_manager = None
+
         if self._momentum_calculator:
             self._momentum_calculator.stop_tracking()
         self._momentum_calculator = None
@@ -224,9 +244,18 @@ class ConnectionManager:
                 self._momentum_calculator.start_tracking(
                     symbol=self._tracking_symbol,
                 )
+            # Request historical data for ATR calculation
+            if self._historical_data_manager:
+                await self._historical_data_manager.request_historical_data(
+                    symbol=self._tracking_symbol,
+                )
 
     async def stop_tracking(self) -> None:
         """Stop tracking."""
+        # Stop historical data manager
+        if self._historical_data_manager:
+            self._historical_data_manager.stop_tracking()
+
         # Stop momentum calculator
         if self._momentum_calculator:
             self._momentum_calculator.stop_tracking()
@@ -251,6 +280,14 @@ class ConnectionManager:
         """Configure number of rows for market depth requests."""
         self._main_num_rows = main_rows
         self._deep_num_rows = deep_rows
+
+    async def update_atr_config(
+        self, interval: str = "5m", periods: int = 10
+    ) -> None:
+        """Update ATR configuration and recalculate."""
+        if self._historical_data_manager:
+            config = ATRConfig(interval=interval, periods=periods)
+            await self._historical_data_manager.update_config(config)
 
     @property
     def is_tracking(self) -> bool:
@@ -332,11 +369,13 @@ async def shutdown_event() -> None:
 #   - pong: { type: "pong", timestamp: number }
 #   - error: { type: "error", message: string }
 #   - tracking_status: { type: "tracking_status", tracking: bool, symbol: string | null }
+#   - atr_update: { type: "atr_update", symbol: string, atr: float, interval: string, periods: int }
 #
 # Inbound (client -> server):
 #   - ping: { type: "ping", timestamp: number }
 #   - start_tracking: { type: "start_tracking", symbol: string }
 #   - stop_tracking: { type: "stop_tracking" }
+#   - update_atr_config: { type: "update_atr_config", interval: string, periods: int }
 
 
 @app.websocket("/ws")
@@ -409,6 +448,12 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                         },
                         websocket,
                     )
+
+                elif msg_type == "update_atr_config":
+                    # Update ATR configuration and recalculate
+                    interval = message.get("interval", "5m")
+                    periods = message.get("periods", 10)
+                    await manager.update_atr_config(interval, periods)
 
             except asyncio.TimeoutError:
                 # Send a ping to keep connection alive
