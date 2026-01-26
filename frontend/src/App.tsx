@@ -10,6 +10,7 @@ import { ReferenceData } from './components/ReferenceData';
 import { TradingViewPlaceholder } from './components/TradingViewPlaceholder';
 import { Legend } from './components/Legend';
 import { LargeOrderSettings } from './components/LargeOrderSettings';
+import { AlertBanner } from './components/AlertBanner';
 
 function App() {
   const {
@@ -24,6 +25,7 @@ function App() {
     largeOrderAlert,
     largeOrderThresholds,
     updateLargeOrderThresholds,
+    stackedWallAlert,
   } = useWebSocket();
 
   return (
@@ -51,23 +53,11 @@ function App() {
           </div>
         )}
 
-        {/* Wall alerts - show when large orders detected */}
-        {largeOrderAlert && (largeOrderAlert.has_bid_wall || largeOrderAlert.has_ask_wall) && (
-          <div className="space-y-2 mb-4">
-            {largeOrderAlert.has_bid_wall && (
-              <div className="bg-green-900/50 border border-green-600 text-green-300 p-3 rounded flex items-center justify-center gap-2">
-                <span className="text-lg font-bold">BID WALL:</span>
-                <span>{largeOrderAlert.bid_wall_count} large order{largeOrderAlert.bid_wall_count !== 1 ? 's' : ''}</span>
-              </div>
-            )}
-            {largeOrderAlert.has_ask_wall && (
-              <div className="bg-red-900/50 border border-red-600 text-red-300 p-3 rounded flex items-center justify-center gap-2">
-                <span className="text-lg font-bold">ASK WALL:</span>
-                <span>{largeOrderAlert.ask_wall_count} large order{largeOrderAlert.ask_wall_count !== 1 ? 's' : ''}</span>
-              </div>
-            )}
-          </div>
-        )}
+        {/* Alert Banners - for walls and iceberg formations */}
+        <AlertBanner
+          largeOrderAlert={largeOrderAlert}
+          stackedWallAlert={stackedWallAlert}
+        />
 
         {/* Main content area - responsive full-width layout */}
         <div className="w-full">
