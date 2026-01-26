@@ -540,7 +540,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 30,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 3: Audio alerts"
     },
     {
@@ -558,7 +558,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 31,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 3: Settings UI"
     },
     {
@@ -576,7 +576,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 32,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 4: Persistence"
     },
     {

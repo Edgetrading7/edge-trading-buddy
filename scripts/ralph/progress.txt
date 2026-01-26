@@ -38,6 +38,16 @@
 - Price crossing levels: update_price_levels message with stop_loss, actual_entry, risk_per_share
 - Price crossing alert via WebSocket: "price_crossing_alert" with level, level_price, current_price, direction, message
 - Hysteresis: Alerts reset when price moves back 1% from crossed level (configurable via hysteresis_ratio)
+- Audio Alerts: useAudioAlerts hook in `frontend/src/hooks/useAudioAlerts.ts` manages Web Audio API sounds
+- Audio requires user interaction to enable (browser security), use AudioControls "Enable Audio" button
+- Audio settings persisted: edgeTrading_audioVolume, edgeTrading_audioMuted in localStorage
+- useAlertSounds hook connects alert states to playAlert, tracks previous states with refs
+- AlertSettings: Consolidated settings modal in `frontend/src/components/AlertSettings.tsx` for all thresholds
+- Settings localStorage keys: edgeTrading_largeOrderThreshold, edgeTrading_hugeOrderThreshold, edgeTrading_iceberg*, edgeTrading_momentum*
+- Momentum config update via WebSocket: send "update_momentum_config" with threshold1/2/3
+- Settings Persistence: SettingsPersistence in `backend/settings_persistence.py` saves settings to user_settings.json
+- Backend sends all settings via "settings" WebSocket message on connection
+- Frontend receives SettingsMessage and applies settings to state (overrides localStorage defaults)
 
 ---
 
@@ -528,4 +538,61 @@
   - PriceCrossingAlertBanner auto-dismisses after 5 seconds with animation
   - Different styling per level: red for stop_loss, green/emerald for targets
   - Price crossing is checked in _on_tick_update (live) and generate_market_data (mock)
+---
+
+## 2026-01-25 - US-044
+- What was implemented: Audio Alert System with Web Audio API for distinct audio alerts
+- Files changed:
+  - Created `frontend/src/hooks/useAudioAlerts.ts` - Audio hook with Web Audio API, synthesized tones, cooldowns
+  - Created `frontend/src/components/AudioControls.tsx` - Enable audio button, mute toggle, volume slider
+  - Modified `frontend/src/App.tsx` - Integrated AudioControls and useAlertSounds for all alert types
+- **Learnings for future iterations:**
+  - useAudioAlerts hook manages AudioContext, volume, mute state, and cooldowns
+  - Sounds use OscillatorNode for synthesized tones (placeholder for user's custom sounds)
+  - AlertType defines: bid_wall, ask_wall, stacked_wall, stop_loss, target_1_1, target_1_2, target_018
+  - Sound patterns: 'single', 'double', 'triple' for distinct alert sounds
+  - Low tone (220Hz A3) for bid wall, high tone (880Hz A5) for ask wall
+  - Stacked wall uses triple pattern with alternating frequencies (440Hz/550Hz)
+  - Price crossing alerts use different frequencies for each target level
+  - 3-second cooldown (ALERT_COOLDOWN_MS) prevents sound spam
+  - Volume and mute state persisted to localStorage: edgeTrading_audioVolume, edgeTrading_audioMuted
+  - "Enable Audio" button required for browser permission (Chrome requires user interaction)
+  - useAlertSounds hook connects largeOrderAlert, stackedWallAlert, priceCrossingAlert to playAlert
+  - Tracks previous alert states with refs to only play on state transitions
+---
+
+## 2026-01-25 - US-045
+- What was implemented: Alert Threshold Configuration UI - comprehensive settings modal for all alert thresholds
+- Files changed:
+  - Created `frontend/src/components/AlertSettings.tsx` - Modal with all threshold settings
+  - Modified `frontend/src/App.tsx` - Replaced LargeOrderSettings with AlertSettings, added new props
+  - Modified `frontend/src/hooks/useWebSocket.ts` - Added momentumConfig state and updateMomentumConfig function
+  - Modified `frontend/src/types/websocket.ts` - Added MomentumConfig and UpdateMomentumConfigMessage types
+  - Modified `backend/main.py` - Added update_momentum_thresholds, get_momentum_config, and WebSocket handler
+- **Learnings for future iterations:**
+  - AlertSettings component consolidates all settings: large order, iceberg, and momentum thresholds
+  - Uses modal dialog with backdrop for better UX (vs dropdown menu)
+  - localStorage keys: edgeTrading_largeOrderThreshold, edgeTrading_hugeOrderThreshold, edgeTrading_icebergMinLevels, etc.
+  - Momentum config update via WebSocket: "update_momentum_config" message with threshold1/2/3
+  - Backend momentum_config response: "momentum_config" with velocity_threshold_1/2/3
+  - Each section has distinct color: green for large orders, yellow for iceberg, cyan for momentum
+  - Reset to Defaults button allows quick restoration of default values
+  - Settings load from localStorage on mount and sync to backend immediately
+---
+
+## 2026-01-26 - US-050
+- What was implemented: Session persistence for user settings between sessions
+- Files changed:
+  - Created `backend/settings_persistence.py` - SettingsPersistence class with JSON file storage
+  - Modified `backend/main.py` - Integrated settings persistence, load on startup, persist on changes
+  - Modified `frontend/src/hooks/useWebSocket.ts` - Handle "settings" message, expose ladderLevels and persistedSettings
+  - Modified `frontend/src/types/websocket.ts` - Added SettingsMessage type
+- **Learnings for future iterations:**
+  - Backend persists settings to `user_settings.json` in the backend directory
+  - UserSettings dataclass holds all persisted values: capital, ATR config, thresholds, ladder levels
+  - Settings are loaded on backend startup and sent to frontend on WebSocket connection
+  - Frontend receives "settings" message and applies values to state, overriding defaults
+  - Settings persist on change: each update method calls corresponding _settings.update_*() method
+  - Detectors (LargeOrderDetector, StackedWallDetector) are initialized with persisted config values
+  - Frontend localStorage is still used but backend JSON is the source of truth
 ---
