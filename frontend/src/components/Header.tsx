@@ -165,11 +165,15 @@ export function Header({
         {/* Right section: Status and Time */}
         <div className="flex items-center gap-4">
           <div className="flex flex-col items-end gap-1">
-            {isMockMode && (
-              <span className="text-xs bg-yellow-900 text-yellow-300 px-2 py-0.5 rounded">
-                MOCK MODE
-              </span>
-            )}
+            <span
+              className={`text-xs px-2 py-0.5 rounded ${
+                isMockMode
+                  ? 'bg-yellow-900 text-yellow-300'
+                  : 'bg-green-900 text-green-300'
+              }`}
+            >
+              {isMockMode ? 'MOCK DATA' : 'LIVE DATA'}
+            </span>
             <ConnectionIndicator status={connectionStatus} />
           </div>
           <div className="border-l border-green-900 pl-4">
