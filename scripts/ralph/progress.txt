@@ -596,3 +596,20 @@
   - Detectors (LargeOrderDetector, StackedWallDetector) are initialized with persisted config values
   - Frontend localStorage is still used but backend JSON is the source of truth
 ---
+
+## 2026-01-26 - US-051
+- What was implemented: Keyboard shortcuts for common trading actions
+- Files changed:
+  - Created `frontend/src/hooks/useKeyboardShortcuts.ts` - Global keyboard shortcut hook
+  - Created `frontend/src/components/KeyboardShortcutsHelp.tsx` - Help modal for shortcuts documentation
+  - Modified `frontend/src/App.tsx` - Integrated keyboard shortcuts hook and help modal
+- **Learnings for future iterations:**
+  - useKeyboardShortcuts hook handles global keydown events with proper input field detection
+  - Enter key in symbol input already handled in Header.tsx handleKeyDown
+  - Escape key works globally (even in input fields) to stop tracking and blur focused elements
+  - M key toggles mute (only when not typing in input fields)
+  - ? key toggles keyboard shortcuts help modal
+  - KeyboardShortcutsHelp uses onToggleRef callback pattern to expose toggle function to parent
+  - KEYBOARD_SHORTCUTS constant exports shortcut list for documentation display
+  - Shortcuts check for input/textarea/select elements to avoid interfering with typing
+---
