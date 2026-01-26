@@ -30,6 +30,11 @@ from market_depth import (
     Level2Entry,
     serialize_market_depth,
 )
+from rt_volume import (
+    RTVolumeManager,
+    VwapData,
+    serialize_vwap_data,
+)
 
 app = FastAPI(
     title="Edge Trading Buddy",
@@ -57,6 +62,7 @@ class ConnectionManager:
         self._mock_generator: MockDataGenerator | None = None
         self._ibkr_manager: IBKRConnectionManager | None = None
         self._depth_manager: MarketDepthManager | None = None
+        self._rt_volume_manager: RTVolumeManager | None = None
         self._main_num_rows: int = 15  # Default main ladder rows
         self._deep_num_rows: int = 50  # Default depth scanner rows
 
@@ -105,6 +111,10 @@ class ConnectionManager:
         """Handle market depth updates from IBKR."""
         await self.broadcast(serialize_market_depth(data))
 
+    async def _on_vwap_update(self, data: VwapData) -> None:
+        """Handle VWAP updates from RT Volume."""
+        await self.broadcast(serialize_vwap_data(data))
+
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
         if is_mock_mode_enabled():
@@ -122,10 +132,18 @@ class ConnectionManager:
                 ib=self._ibkr_manager.ib,
                 on_depth_update=self._on_depth_update,
             )
+            self._rt_volume_manager = RTVolumeManager(
+                ib=self._ibkr_manager.ib,
+                on_vwap_update=self._on_vwap_update,
+            )
         return success
 
     async def shutdown_ibkr(self) -> None:
         """Shutdown IBKR connection."""
+        if self._rt_volume_manager and self._rt_volume_manager.is_subscribed:
+            await self._rt_volume_manager.unsubscribe()
+        self._rt_volume_manager = None
+
         if self._depth_manager and self._depth_manager.is_subscribed:
             await self._depth_manager.cancel_market_depth()
         self._depth_manager = None
@@ -154,9 +172,18 @@ class ConnectionManager:
                     main_num_rows=self._main_num_rows,
                     deep_num_rows=self._deep_num_rows,
                 )
+            # Subscribe to RT Volume for VWAP
+            if self._rt_volume_manager:
+                await self._rt_volume_manager.subscribe(
+                    symbol=self._tracking_symbol,
+                )
 
     async def stop_tracking(self) -> None:
         """Stop tracking."""
+        # Cancel RT Volume subscription if active
+        if self._rt_volume_manager and self._rt_volume_manager.is_subscribed:
+            await self._rt_volume_manager.unsubscribe()
+
         # Cancel market depth subscription if active
         if self._depth_manager and self._depth_manager.is_subscribed:
             await self._depth_manager.cancel_market_depth()
