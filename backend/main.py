@@ -68,6 +68,11 @@ from stacked_wall_detection import (
     StackedWallAlert,
     serialize_stacked_wall_alert,
 )
+from price_crossing_alerts import (
+    PriceCrossingDetector,
+    PriceCrossingAlert,
+    serialize_price_crossing_alert,
+)
 
 app = FastAPI(
     title="Edge Trading Buddy",
@@ -101,6 +106,7 @@ class ConnectionManager:
         self._historical_data_manager: HistoricalDataManager | None = None
         self._large_order_detector: LargeOrderDetector | None = None
         self._stacked_wall_detector: StackedWallDetector | None = None
+        self._price_crossing_detector: PriceCrossingDetector | None = None
         self._main_num_rows: int = 15  # Default main ladder rows
         self._deep_num_rows: int = 50  # Default depth scanner rows
 
@@ -171,6 +177,10 @@ class ConnectionManager:
             if momentum_data:
                 await self.broadcast(serialize_momentum_data(momentum_data))
 
+        # Check for price crossing alerts
+        if data.last_price > 0:
+            await self.check_price_crossings(data.last_price)
+
     async def _on_atr_update(self, data: ATRData) -> None:
         """Handle ATR updates from historical data."""
         await self.broadcast(serialize_atr_data(data))
@@ -190,6 +200,10 @@ class ConnectionManager:
     async def _on_stacked_wall_alert(self, alert: StackedWallAlert) -> None:
         """Handle stacked wall (iceberg) detection alerts."""
         await self.broadcast(serialize_stacked_wall_alert(alert))
+
+    async def _on_price_crossing_alert(self, alert: PriceCrossingAlert) -> None:
+        """Handle price crossing alerts."""
+        await self.broadcast(serialize_price_crossing_alert(alert))
 
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
@@ -233,10 +247,18 @@ class ConnectionManager:
             self._stacked_wall_detector = StackedWallDetector(
                 on_alert=self._on_stacked_wall_alert,
             )
+            # Initialize price crossing detector
+            self._price_crossing_detector = PriceCrossingDetector(
+                on_alert=self._on_price_crossing_alert,
+            )
         return success
 
     async def shutdown_ibkr(self) -> None:
         """Shutdown IBKR connection."""
+        if self._price_crossing_detector:
+            self._price_crossing_detector.stop_tracking()
+        self._price_crossing_detector = None
+
         if self._stacked_wall_detector:
             self._stacked_wall_detector.stop_tracking()
         self._stacked_wall_detector = None
@@ -292,6 +314,13 @@ class ConnectionManager:
             )
         self._stacked_wall_detector.start_tracking(self._tracking_symbol)
 
+        # Initialize price crossing detector for both modes
+        if not self._price_crossing_detector:
+            self._price_crossing_detector = PriceCrossingDetector(
+                on_alert=self._on_price_crossing_alert,
+            )
+        self._price_crossing_detector.start_tracking(self._tracking_symbol)
+
         if is_mock_mode_enabled():
             self._mock_generator = MockDataGenerator()
             self._mock_generator.set_base_price(5.00)
@@ -330,6 +359,10 @@ class ConnectionManager:
 
     async def stop_tracking(self) -> None:
         """Stop tracking."""
+        # Stop price crossing detector
+        if self._price_crossing_detector:
+            self._price_crossing_detector.stop_tracking()
+
         # Stop stacked wall (iceberg) detector
         if self._stacked_wall_detector:
             self._stacked_wall_detector.stop_tracking()
@@ -422,6 +455,25 @@ class ConnectionManager:
             "min_volume_threshold": 5000,
         }
 
+    def update_price_levels(
+        self,
+        stop_loss: float,
+        actual_entry: float,
+        risk_per_share: float,
+    ) -> None:
+        """Update price crossing alert levels."""
+        if self._price_crossing_detector:
+            self._price_crossing_detector.update_levels(
+                stop_loss=stop_loss,
+                actual_entry=actual_entry,
+                risk_per_share=risk_per_share,
+            )
+
+    async def check_price_crossings(self, current_price: float) -> None:
+        """Check for price crossing alerts."""
+        if self._price_crossing_detector:
+            await self._price_crossing_detector.check_price(current_price)
+
     @property
     def is_tracking(self) -> bool:
         """Check if tracking is active."""
@@ -486,6 +538,10 @@ class ConnectionManager:
                     ],
                 )
                 await self._stacked_wall_detector.analyze(mock_depth_for_stacks)
+
+            # Check for price crossing alerts with mock data
+            if self._price_crossing_detector and snapshot.current_price > 0:
+                await self._price_crossing_detector.check_price(snapshot.current_price)
 
             return _serialize_market_data(snapshot)
 
@@ -557,6 +613,7 @@ async def shutdown_event() -> None:
 #   - large_order_config: { type: "large_order_config", large_order_threshold: int, huge_order_threshold: int }
 #   - stacked_wall_alert: { type: "stacked_wall_alert", symbol: string, has_bid_stack: bool, has_ask_stack: bool, ... }
 #   - stacked_wall_config: { type: "stacked_wall_config", min_consecutive_levels: int, volume_growth_ratio: float, min_volume_threshold: int }
+#   - price_crossing_alert: { type: "price_crossing_alert", symbol: string, level: string, level_price: float, current_price: float, direction: string, message: string }
 #
 # Inbound (client -> server):
 #   - ping: { type: "ping", timestamp: number }
@@ -565,6 +622,7 @@ async def shutdown_event() -> None:
 #   - update_atr_config: { type: "update_atr_config", interval: string, periods: int }
 #   - update_large_order_config: { type: "update_large_order_config", large_threshold: int, huge_threshold: int }
 #   - update_stacked_wall_config: { type: "update_stacked_wall_config", min_consecutive_levels: int, volume_growth_ratio: float, min_volume_threshold: int }
+#   - update_price_levels: { type: "update_price_levels", stop_loss: float, actual_entry: float, risk_per_share: float }
 
 
 @app.websocket("/ws")
@@ -678,6 +736,17 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                             **manager.get_stacked_wall_config(),
                         },
                         websocket,
+                    )
+
+                elif msg_type == "update_price_levels":
+                    # Update price crossing alert levels
+                    stop_loss = message.get("stop_loss", 0.0)
+                    actual_entry = message.get("actual_entry", 0.0)
+                    risk_per_share = message.get("risk_per_share", 0.0)
+                    manager.update_price_levels(
+                        stop_loss=stop_loss,
+                        actual_entry=actual_entry,
+                        risk_per_share=risk_per_share,
                     )
 
             except asyncio.TimeoutError:

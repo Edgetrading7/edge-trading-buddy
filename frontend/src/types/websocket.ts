@@ -85,6 +85,27 @@ export interface StackedWallConfig {
   min_volume_threshold: number;
 }
 
+// Price crossing alerts
+export type PriceCrossingLevel = 'stop_loss' | 'target_1_1' | 'target_1_2' | 'target_018';
+export type CrossDirection = 'up' | 'down';
+
+export interface PriceCrossingAlert {
+  type: 'price_crossing_alert';
+  symbol: string;
+  level: PriceCrossingLevel;
+  level_price: number;
+  current_price: number;
+  direction: CrossDirection;
+  message: string;
+}
+
+export interface PriceLevelsConfig {
+  type: 'update_price_levels';
+  stop_loss: number;
+  actual_entry: number;
+  risk_per_share: number;
+}
+
 // Full market data snapshot
 export interface MarketData {
   type: 'market_data';
@@ -141,7 +162,8 @@ export type ServerMessage =
   | LargeOrderAlert
   | LargeOrderConfig
   | StackedWallAlert
-  | StackedWallConfig;
+  | StackedWallConfig
+  | PriceCrossingAlert;
 
 // Client -> Server messages
 export interface StartTrackingMessage {
@@ -171,10 +193,18 @@ export interface UpdateStackedWallConfigMessage {
   min_volume_threshold: number;
 }
 
+export interface UpdatePriceLevelsMessage {
+  type: 'update_price_levels';
+  stop_loss: number;
+  actual_entry: number;
+  risk_per_share: number;
+}
+
 // Union type for all client messages
 export type ClientMessage =
   | StartTrackingMessage
   | StopTrackingMessage
   | ClientPingMessage
   | UpdateLargeOrderConfigMessage
-  | UpdateStackedWallConfigMessage;
+  | UpdateStackedWallConfigMessage
+  | UpdatePriceLevelsMessage;

@@ -11,6 +11,7 @@ import { TradingViewPlaceholder } from './components/TradingViewPlaceholder';
 import { Legend } from './components/Legend';
 import { LargeOrderSettings } from './components/LargeOrderSettings';
 import { AlertBanner } from './components/AlertBanner';
+import { PriceCrossingAlertBanner } from './components/PriceCrossingAlertBanner';
 
 function App() {
   const {
@@ -26,6 +27,8 @@ function App() {
     largeOrderThresholds,
     updateLargeOrderThresholds,
     stackedWallAlert,
+    priceCrossingAlert,
+    updatePriceLevels,
   } = useWebSocket();
 
   return (
@@ -58,6 +61,9 @@ function App() {
           largeOrderAlert={largeOrderAlert}
           stackedWallAlert={stackedWallAlert}
         />
+
+        {/* Price Crossing Alert Banner */}
+        <PriceCrossingAlertBanner alert={priceCrossingAlert} />
 
         {/* Main content area - responsive full-width layout */}
         <div className="w-full">
@@ -116,7 +122,10 @@ function App() {
                   ema20={marketData.indicators.ema20}
                   vwap={marketData.indicators.vwap}
                 />
-                <PositionCalculator atr={marketData.indicators.atr} />
+                <PositionCalculator
+                  atr={marketData.indicators.atr}
+                  onLevelsChange={updatePriceLevels}
+                />
                 <ReferenceData
                   first15mOpen={marketData.indicators.first_15m_open}
                   first15mClose={marketData.indicators.first_15m_close}

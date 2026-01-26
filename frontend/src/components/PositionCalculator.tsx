@@ -11,6 +11,7 @@ type AtrInterval = typeof ATR_INTERVALS[number];
 
 interface PositionCalculatorProps {
   atr?: number; // ATR value from market data
+  onLevelsChange?: (stopLoss: number, actualEntry: number, riskPerShare: number) => void;
 }
 
 /**
@@ -19,7 +20,7 @@ interface PositionCalculatorProps {
  * Capital is persisted to localStorage.
  * Includes ATR-based stop loss alternatives.
  */
-export function PositionCalculator({ atr = 0 }: PositionCalculatorProps) {
+export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculatorProps) {
   // Load capital from localStorage, default to 10000
   const [capital, setCapital] = useState<string>(() => {
     const stored = localStorage.getItem(CAPITAL_STORAGE_KEY);
@@ -50,6 +51,16 @@ export function PositionCalculator({ atr = 0 }: PositionCalculatorProps) {
   useEffect(() => {
     localStorage.setItem(ATR_INTERVAL_KEY, atrInterval);
   }, [atrInterval]);
+
+  // Notify parent when price levels change for price crossing alerts
+  useEffect(() => {
+    if (onLevelsChange) {
+      const stopLossNum = parseFloat(stopLoss) || 0;
+      const actualEntryNum = parseFloat(actualEntry) || 0;
+      const riskPerShare = actualEntryNum - stopLossNum;
+      onLevelsChange(stopLossNum, actualEntryNum, riskPerShare);
+    }
+  }, [stopLoss, actualEntry, onLevelsChange]);
 
   useEffect(() => {
     if (atrPeriods) {

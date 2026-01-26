@@ -6,6 +6,7 @@ import type {
   ClientMessage,
   LargeOrderAlert,
   StackedWallAlert,
+  PriceCrossingAlert,
 } from '../types/websocket';
 
 const WS_URL = 'ws://localhost:8000/ws';
@@ -29,6 +30,8 @@ export interface UseWebSocketReturn {
   stackedWallAlert: StackedWallAlert | null;
   stackedWallConfig: { minLevels: number; growthRatio: number; minVolume: number };
   updateStackedWallConfig: (minLevels: number, growthRatio: number, minVolume: number) => void;
+  priceCrossingAlert: PriceCrossingAlert | null;
+  updatePriceLevels: (stopLoss: number, actualEntry: number, riskPerShare: number) => void;
 }
 
 export function useWebSocket(): UseWebSocketReturn {
@@ -49,6 +52,7 @@ export function useWebSocket(): UseWebSocketReturn {
     growthRatio: 1.5,
     minVolume: 5000,
   });
+  const [priceCrossingAlert, setPriceCrossingAlert] = useState<PriceCrossingAlert | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -182,6 +186,10 @@ export function useWebSocket(): UseWebSocketReturn {
               minVolume: message.min_volume_threshold,
             });
             break;
+
+          case 'price_crossing_alert':
+            setPriceCrossingAlert(message);
+            break;
         }
       } catch (e) {
         console.error('Failed to parse WebSocket message:', e);
@@ -237,6 +245,7 @@ export function useWebSocket(): UseWebSocketReturn {
     setMarketData(null);
     setLargeOrderAlert(null);
     setStackedWallAlert(null);
+    setPriceCrossingAlert(null);
   }, [sendMessage]);
 
   const updateLargeOrderThresholds = useCallback(
@@ -266,6 +275,18 @@ export function useWebSocket(): UseWebSocketReturn {
     [sendMessage]
   );
 
+  const updatePriceLevels = useCallback(
+    (stopLoss: number, actualEntry: number, riskPerShare: number) => {
+      sendMessage({
+        type: 'update_price_levels',
+        stop_loss: stopLoss,
+        actual_entry: actualEntry,
+        risk_per_share: riskPerShare,
+      });
+    },
+    [sendMessage]
+  );
+
   return {
     connectionStatus,
     marketData,
@@ -281,5 +302,7 @@ export function useWebSocket(): UseWebSocketReturn {
     stackedWallAlert,
     stackedWallConfig,
     updateStackedWallConfig,
+    priceCrossingAlert,
+    updatePriceLevels,
   };
 }
