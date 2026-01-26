@@ -7,6 +7,7 @@ import { VwapIndicator } from './components/VwapIndicator';
 import { EmaColumn } from './components/EmaColumn';
 import { PositionCalculator } from './components/PositionCalculator';
 import { ReferenceData } from './components/ReferenceData';
+import { TradingViewPlaceholder } from './components/TradingViewPlaceholder';
 
 function App() {
   const {
@@ -100,6 +101,9 @@ function App() {
                   first15mClose={marketData.indicators.first_15m_close}
                 />
               </div>
+
+              {/* TradingView Chart Placeholder */}
+              <TradingViewPlaceholder height={200} />
             </div>
           ) : (
             <div className="text-gray-500 text-center py-12">
