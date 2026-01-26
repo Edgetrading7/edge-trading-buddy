@@ -92,20 +92,20 @@ const LevelBar = memo(function LevelBar({ level, heightPercent, side, isAlternat
       {/* Bar container with fixed height */}
       <div className="h-24 w-full flex items-end justify-center px-0.5">
         <div
-          className={`w-full ${colorClass} ${glowClass} ${pulseClass} rounded-t transition-all duration-150`}
+          className={`w-full ${colorClass} ${glowClass} ${pulseClass} rounded-t bar-transition`}
           style={{ height: `${Math.max(heightPercent, 5)}%` }}
         />
       </div>
 
       {/* Price label */}
       <div
-        className={`text-xs mt-1 truncate w-full text-center ${priceColorClass} ${isBold ? 'font-bold' : ''}`}
+        className={`text-xs mt-1 truncate w-full text-center tabular-nums ${priceColorClass} ${isBold ? 'font-bold' : ''}`}
       >
         ${level.price.toFixed(2)}
       </div>
 
       {/* Volume label */}
-      <div className={`text-xs ${priceColorClass}`}>
+      <div className={`text-xs tabular-nums ${priceColorClass}`}>
         {formatVolume(level.size)}
       </div>
     </div>
@@ -179,17 +179,17 @@ const SpreadIndicator = memo(function SpreadIndicator({ bidPrice, askPrice, spre
 
       {/* Bid and Ask prices side by side */}
       <div className="flex items-center gap-2 mt-1">
-        <span className="text-green-500 text-sm font-mono font-semibold">
+        <span className="text-green-400 text-sm font-mono font-semibold tabular-nums value-transition">
           ${bidPrice.toFixed(2)}
         </span>
-        <span className="text-gray-500 text-xs">|</span>
-        <span className="text-red-500 text-sm font-mono font-semibold">
+        <span className="text-gray-600 text-xs">|</span>
+        <span className="text-red-400 text-sm font-mono font-semibold tabular-nums value-transition">
           ${askPrice.toFixed(2)}
         </span>
       </div>
 
       {/* Spread value in dollars below */}
-      <div className="text-yellow-500 text-sm font-mono font-semibold mt-0.5">
+      <div className="text-yellow-400 text-sm font-mono font-semibold mt-0.5 tabular-nums value-transition">
         ${spread.toFixed(3)}
       </div>
     </div>
@@ -234,7 +234,7 @@ export const Level2Ladder = memo(function Level2Ladder({
   );
 
   return (
-    <div className="w-full bg-gray-900 rounded-lg p-4">
+    <div className="w-full bg-gray-900/80 rounded-lg p-4 border border-gray-800 card-hover">
       <div className="flex items-end justify-center">
         {/* Bid levels (green) - furthest from center on left, closest on right */}
         <div className="flex-1 flex items-end">

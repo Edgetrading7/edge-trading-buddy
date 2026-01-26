@@ -33,16 +33,16 @@ const MomentumChevrons = memo(function MomentumChevrons({ momentum }: { momentum
     });
   }
 
-  const colorClass = isBullish ? 'text-green-500' : 'text-red-500';
+  const colorClass = isBullish ? 'text-green-400' : 'text-red-400';
   const glowClass = isBullish
-    ? 'drop-shadow-[0_0_8px_rgba(34,197,94,0.8)]'
-    : 'drop-shadow-[0_0_8px_rgba(239,68,68,0.8)]';
+    ? 'drop-shadow-[0_0_10px_rgba(34,197,94,0.9)]'
+    : 'drop-shadow-[0_0_10px_rgba(239,68,68,0.9)]';
 
   const chevronChar = isBullish ? '›' : '‹';
 
   return (
     <div
-      className={`flex items-center justify-center gap-0 ${colorClass} ${glowClass}`}
+      className={`flex items-center justify-center gap-0 value-transition ${colorClass} ${glowClass}`}
       aria-label={`Momentum: ${direction}, strength ${strength}`}
     >
       {chevrons.map(({ size, key }) => (
@@ -64,20 +64,20 @@ const MomentumChevrons = memo(function MomentumChevrons({ momentum }: { momentum
  */
 export const CurrentPriceDisplay = memo(function CurrentPriceDisplay({ price, momentum }: CurrentPriceDisplayProps) {
   const isBullish = momentum.direction === 'bullish';
-  const colorClass = isBullish ? 'text-green-500' : 'text-red-500';
+  const colorClass = isBullish ? 'text-green-400' : 'text-red-400';
   const glowClass = isBullish
-    ? 'drop-shadow-[0_0_12px_rgba(34,197,94,0.6)]'
-    : 'drop-shadow-[0_0_12px_rgba(239,68,68,0.6)]';
+    ? 'drop-shadow-[0_0_16px_rgba(34,197,94,0.7)]'
+    : 'drop-shadow-[0_0_16px_rgba(239,68,68,0.7)]';
 
   return (
     <div className="flex flex-col items-center justify-center py-4">
       {/* Momentum chevrons above price */}
       <MomentumChevrons momentum={momentum} />
 
-      {/* Current price - large and centered */}
+      {/* Current price - large and centered with smooth color and glow transitions */}
       <div
-        className={`font-mono font-bold ${colorClass} ${glowClass}`}
-        style={{ fontSize: '48px', lineHeight: 1.1 }}
+        className={`font-mono font-bold tabular-nums value-transition ${colorClass} ${glowClass}`}
+        style={{ fontSize: '52px', lineHeight: 1.1, minWidth: '200px', textAlign: 'center' }}
       >
         ${price.toFixed(2)}
       </div>

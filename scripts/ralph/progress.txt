@@ -51,6 +51,10 @@
 - Error Display: ErrorDisplay component in `frontend/src/components/ErrorDisplay.tsx` for user-friendly errors
 - IBKR status via WebSocket: "ibkr_status" message with status (IBKRStatus) and message for specific errors
 - Loading State: LoadingState component in `frontend/src/components/LoadingState.tsx` for initial data fetch
+- Performance: Use React.memo for frequently updating components (Level2Ladder, DepthScanner, etc.)
+- Performance: Use useMemo for computed values derived from props to prevent recalculation
+- Performance: WebSocket throttling at 250ms (4 Hz) via MARKET_DATA_THROTTLE_MS in useWebSocket.ts
+- Performance: Backend streaming at 250ms (4 Hz) via MOCK_DATA_UPDATE_INTERVAL in main.py
 
 ---
 
@@ -635,4 +639,48 @@
   - ErrorDisplay shows connecting indicator when connectionStatus is 'connecting'
   - DataFallback component (exported from LoadingState) can show individual data waiting states
   - clearError() function allows dismissing errors programmatically
+---
+
+## 2026-01-26 - US-053
+- What was implemented: Performance optimization for smooth 4 Hz updates
+- Files changed:
+  - Modified `frontend/src/components/Level2Ladder.tsx` - Added React.memo to LevelBar, SpreadIndicator, Level2Ladder; added useMemo for level slicing
+  - Modified `frontend/src/components/DepthScanner.tsx` - Added React.memo to DepthBar, DepthScanner; added useMemo for level slicing
+  - Modified `frontend/src/components/CurrentPriceDisplay.tsx` - Added React.memo to MomentumChevrons, CurrentPriceDisplay
+  - Modified `frontend/src/components/VwapIndicator.tsx` - Added React.memo to VwapIndicator
+  - Modified `frontend/src/components/EmaColumn.tsx` - Added React.memo to IndicatorRow, EmaColumn
+  - Modified `frontend/src/hooks/useWebSocket.ts` - Added throttled market data updates at 4 Hz (250ms)
+  - Modified `backend/main.py` - Updated stream interval to 250ms, added broadcast_throttled method, consolidated mock depth data creation
+- **Learnings for future iterations:**
+  - React.memo prevents unnecessary re-renders when props don't change (shallow comparison)
+  - Use `memo(function ComponentName(...))` pattern for named components in React DevTools
+  - useMemo should wrap computed values that depend on props to prevent recalculation
+  - WebSocket throttling uses a pending data ref and scheduled timeout pattern to buffer updates
+  - MARKET_DATA_THROTTLE_MS = 250 gives 4 Hz update rate (4 updates per second)
+  - Backend MOCK_DATA_UPDATE_INTERVAL = 0.25 matches frontend throttle for optimal coordination
+  - Creating MarketDepthData once and reusing for multiple analyses saves CPU and memory
+  - Level2Entry objects are created from mock levels - consolidate into single _create_mock_depth_data method
+---
+
+## 2026-01-26 - US-054
+- What was implemented: Visual polish and branding improvements for professional appearance
+- Files changed:
+  - Modified `frontend/src/index.css` - Added value-transition, card-hover, animate-glow-pulse, focus-glow CSS utility classes
+  - Modified `frontend/src/components/Header.tsx` - Enhanced logo with gradient and glow, improved connection indicator styling, polished button styling
+  - Modified `frontend/src/components/CurrentPriceDisplay.tsx` - Larger price (52px), enhanced glow effects, value-transition class for smooth updates
+  - Modified `frontend/src/components/Level2Ladder.tsx` - Added card-hover effect, improved spread indicator styling, tabular-nums for consistent widths
+  - Modified `frontend/src/components/DepthScanner.tsx` - Added card-hover effect, consistent header styling
+  - Modified `frontend/src/components/VwapIndicator.tsx` - Enhanced colors (green-400/red-400), stronger glow, card-hover effect, value-transition class
+  - Modified `frontend/src/components/EmaColumn.tsx` - Improved row backgrounds with opacity, card-hover effect, value-transition class
+  - Modified `frontend/src/components/ReferenceData.tsx` - Card-hover effect, improved spacing, value-transition class
+  - Modified `frontend/src/components/PositionCalculator.tsx` - Card-hover effect, tabular-nums for all money values, position size glow on valid
+  - Modified `frontend/src/App.tsx` - Improved spacing (space-y-4), consistent color scheme (green-400, red-400, yellow-400)
+- **Learnings for future iterations:**
+  - Use green-400/red-400 instead of green-500/red-500 for better visibility on dark backgrounds
+  - value-transition class handles color and text-shadow transitions for smooth data updates
+  - card-hover class provides subtle interactive feedback on panels
+  - animate-glow-pulse provides a polished breathing effect for important elements like the logo
+  - focus-glow improves form field accessibility with subtle glow on focus
+  - tabular-nums CSS property ensures consistent digit widths for money values
+  - drop-shadow with rgba provides better glow effects than box-shadow for text
 ---

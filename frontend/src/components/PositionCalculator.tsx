@@ -145,9 +145,9 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
   }, [actualEntry, calculations]);
 
   return (
-    <div className="bg-gray-900 border border-gray-700 rounded-lg p-4 w-72">
+    <div className="bg-gray-900/50 border border-gray-800 rounded-lg p-4 w-72 card-hover">
       {/* Header */}
-      <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-3">
+      <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-3 font-semibold">
         Position Calculator
       </div>
 
@@ -225,7 +225,7 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         {/* Risk (2%) */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">Risk (2%)</span>
-          <span className="font-mono text-gray-300">
+          <span className="font-mono text-gray-300 tabular-nums">
             ${calculations.riskAmount.toFixed(2)}
           </span>
         </div>
@@ -233,15 +233,15 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         {/* Risk per Share */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">Risk/Share</span>
-          <span className={`font-mono ${calculations.riskPerShare > 0 ? 'text-gray-300' : 'text-gray-600'}`}>
+          <span className={`font-mono tabular-nums ${calculations.riskPerShare > 0 ? 'text-gray-300' : 'text-gray-600'}`}>
             ${calculations.riskPerShare > 0 ? calculations.riskPerShare.toFixed(2) : '0.00'}
           </span>
         </div>
 
         {/* Position Size - large and prominent */}
-        <div className="bg-gray-800 border border-gray-600 rounded p-3 mt-3">
+        <div className={`bg-gray-800/80 border rounded-lg p-3 mt-3 ${calculations.isValid ? 'border-green-800/50' : 'border-gray-600'}`}>
           <div className="text-xs text-gray-400 text-center mb-1">Position Size</div>
-          <div className={`text-3xl font-bold font-mono text-center ${calculations.isValid ? 'text-green-400' : 'text-gray-600'}`}>
+          <div className={`text-3xl font-bold font-mono text-center tabular-nums value-transition ${calculations.isValid ? 'text-green-400 drop-shadow-[0_0_8px_rgba(34,197,94,0.4)]' : 'text-gray-600'}`}>
             {calculations.positionSize.toLocaleString()}
           </div>
           <div className="text-xs text-gray-500 text-center mt-1">shares</div>
@@ -293,7 +293,7 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         {/* Current ATR Display */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">Current ATR</span>
-          <span className={`font-mono ${atr > 0 ? 'text-yellow-400' : 'text-gray-600'}`}>
+          <span className={`font-mono tabular-nums ${atr > 0 ? 'text-yellow-400' : 'text-gray-600'}`}>
             ${atr.toFixed(4)}
           </span>
         </div>
@@ -309,7 +309,7 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         {/* 0.5 ATR Stop */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">0.5 ATR Stop</span>
-          <span className={`font-mono ${atrCalculations.hasValidEntry && atr > 0 ? 'text-orange-400' : 'text-gray-600'}`}>
+          <span className={`font-mono tabular-nums ${atrCalculations.hasValidEntry && atr > 0 ? 'text-orange-400' : 'text-gray-600'}`}>
             ${atrCalculations.halfAtrStop > 0 ? atrCalculations.halfAtrStop.toFixed(2) : '0.00'}
           </span>
         </div>
@@ -317,7 +317,7 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         {/* 1.0 ATR Stop */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">1.0 ATR Stop</span>
-          <span className={`font-mono ${atrCalculations.hasValidEntry && atr > 0 ? 'text-orange-400' : 'text-gray-600'}`}>
+          <span className={`font-mono tabular-nums ${atrCalculations.hasValidEntry && atr > 0 ? 'text-orange-400' : 'text-gray-600'}`}>
             ${atrCalculations.fullAtrStop > 0 ? atrCalculations.fullAtrStop.toFixed(2) : '0.00'}
           </span>
         </div>
@@ -347,10 +347,10 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">1:1 Target</span>
           <div className="text-right">
-            <span className={`font-mono ${targets.hasValidTargets ? 'text-green-400' : 'text-gray-600'}`}>
+            <span className={`font-mono tabular-nums ${targets.hasValidTargets ? 'text-green-400' : 'text-gray-600'}`}>
               ${targets.target1to1Price > 0 ? targets.target1to1Price.toFixed(2) : '0.00'}
             </span>
-            <span className={`text-xs ml-2 ${targets.hasValidTargets ? 'text-green-500' : 'text-gray-600'}`}>
+            <span className={`text-xs ml-2 tabular-nums ${targets.hasValidTargets ? 'text-green-500' : 'text-gray-600'}`}>
               (+${targets.target1to1Profit > 0 ? targets.target1to1Profit.toFixed(2) : '0.00'})
             </span>
           </div>
@@ -360,10 +360,10 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">1:2 Target</span>
           <div className="text-right">
-            <span className={`font-mono ${targets.hasValidTargets ? 'text-green-400' : 'text-gray-600'}`}>
+            <span className={`font-mono tabular-nums ${targets.hasValidTargets ? 'text-green-400' : 'text-gray-600'}`}>
               ${targets.target1to2Price > 0 ? targets.target1to2Price.toFixed(2) : '0.00'}
             </span>
-            <span className={`text-xs ml-2 ${targets.hasValidTargets ? 'text-green-500' : 'text-gray-600'}`}>
+            <span className={`text-xs ml-2 tabular-nums ${targets.hasValidTargets ? 'text-green-500' : 'text-gray-600'}`}>
               (+${targets.target1to2Profit > 0 ? targets.target1to2Profit.toFixed(2) : '0.00'})
             </span>
           </div>
@@ -373,10 +373,10 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">$0.18 Target</span>
           <div className="text-right">
-            <span className={`font-mono ${targets.actualEntryNum > 0 ? 'text-green-400' : 'text-gray-600'}`}>
+            <span className={`font-mono tabular-nums ${targets.actualEntryNum > 0 ? 'text-green-400' : 'text-gray-600'}`}>
               ${targets.target18Price > 0 ? targets.target18Price.toFixed(2) : '0.00'}
             </span>
-            <span className={`text-xs ml-2 ${targets.target18Profit > 0 ? 'text-green-500' : 'text-gray-600'}`}>
+            <span className={`text-xs ml-2 tabular-nums ${targets.target18Profit > 0 ? 'text-green-500' : 'text-gray-600'}`}>
               (+${targets.target18Profit > 0 ? targets.target18Profit.toFixed(2) : '0.00'})
             </span>
           </div>

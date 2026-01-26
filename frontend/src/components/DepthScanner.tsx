@@ -74,7 +74,7 @@ const DepthBar = memo(function DepthBar({ level, heightPercent, side }: DepthBar
       {/* Bar container with fixed height - half height of main ladder */}
       <div className="h-12 w-full flex items-end justify-center px-px">
         <div
-          className={`w-full ${colorClass} ${glowClass} rounded-t transition-all duration-150`}
+          className={`w-full ${colorClass} ${glowClass} rounded-t bar-transition`}
           style={{ height: `${Math.max(heightPercent, 5)}%` }}
         />
       </div>
@@ -124,10 +124,10 @@ export const DepthScanner = memo(function DepthScanner({
   );
 
   return (
-    <div className="w-full bg-gray-900 rounded-lg p-4">
+    <div className="w-full bg-gray-900/80 rounded-lg p-4 border border-gray-800 card-hover">
       {/* Label centered above */}
       <div className="text-center mb-2">
-        <span className="text-gray-400 text-xs font-semibold tracking-wider uppercase">
+        <span className="text-gray-500 text-xs font-semibold tracking-wider uppercase">
           Depth Scanner
         </span>
       </div>

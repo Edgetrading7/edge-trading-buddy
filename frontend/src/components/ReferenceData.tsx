@@ -16,28 +16,28 @@ export function ReferenceData({ first15mOpen, first15mClose }: ReferenceDataProp
   const isBullish = first15mClose >= first15mOpen;
 
   return (
-    <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 w-48">
-      <h3 className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2 text-center">
+    <div className="bg-gray-900/50 border border-gray-800 rounded-lg p-3 w-48 card-hover">
+      <h3 className="text-gray-500 text-xs font-semibold uppercase tracking-wider mb-2 text-center">
         First 15m Candle
       </h3>
 
       {hasData ? (
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex justify-between items-center">
             <span className="text-gray-500 text-sm">Open:</span>
-            <span className="text-gray-300 font-mono text-sm">
+            <span className="text-gray-300 font-mono text-sm tabular-nums value-transition">
               ${first15mOpen.toFixed(2)}
             </span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-gray-500 text-sm">Close:</span>
-            <span className={`font-mono text-sm ${isBullish ? 'text-green-400' : 'text-red-400'}`}>
+            <span className={`font-mono text-sm tabular-nums value-transition ${isBullish ? 'text-green-400' : 'text-red-400'}`}>
               ${first15mClose.toFixed(2)}
             </span>
           </div>
           {/* Visual indicator of candle direction */}
           <div className="text-center mt-2">
-            <span className={`text-xs ${isBullish ? 'text-green-500' : 'text-red-500'}`}>
+            <span className={`text-xs value-transition font-medium ${isBullish ? 'text-green-400' : 'text-red-400'}`}>
               {isBullish ? '▲ Bullish' : '▼ Bearish'}
             </span>
           </div>

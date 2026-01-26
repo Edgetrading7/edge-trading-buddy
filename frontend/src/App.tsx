@@ -74,9 +74,9 @@ function App() {
         onStartTracking={startTracking}
         onStopTracking={stopTracking}
       />
-      <main className="flex-1 p-4">
+      <main className="flex-1 px-4 py-3">
         {/* Settings row */}
-        <div className="flex justify-end items-center gap-4 mb-2">
+        <div className="flex justify-end items-center gap-3 mb-3">
           <AudioControls
             isEnabled={audioAlerts.isEnabled}
             isMuted={audioAlerts.isMuted}
@@ -115,11 +115,11 @@ function App() {
         {/* Main content area - responsive full-width layout */}
         <div className="w-full">
           {marketData ? (
-            <div className="space-y-4">
+            <div className="space-y-4 animate-fade-in-up">
               {/* Symbol tracking indicator */}
               <div className="text-center">
-                <p className="text-gray-400 text-sm">
-                  Tracking: {marketData.symbol}
+                <p className="text-gray-500 text-xs tracking-wider uppercase">
+                  Tracking: <span className="text-green-400 font-mono font-semibold">{marketData.symbol}</span>
                 </p>
               </div>
 
@@ -131,10 +131,12 @@ function App() {
 
               {/* Bid/Ask/Spread info */}
               <div className="text-center">
-                <p className="text-gray-400 text-sm">
-                  Bid: ${marketData.bid_price.toFixed(2)} |
-                  Ask: ${marketData.ask_price.toFixed(2)} |
-                  Spread: ${marketData.spread.toFixed(3)}
+                <p className="text-gray-500 text-xs font-mono tracking-wide tabular-nums value-transition">
+                  Bid: <span className="text-green-400">${marketData.bid_price.toFixed(2)}</span>
+                  {' | '}
+                  Ask: <span className="text-red-400">${marketData.ask_price.toFixed(2)}</span>
+                  {' | '}
+                  Spread: <span className="text-yellow-400">${marketData.spread.toFixed(3)}</span>
                 </p>
               </div>
 

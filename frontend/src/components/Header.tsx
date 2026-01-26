@@ -12,18 +12,18 @@ interface HeaderProps {
 
 function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
   const statusConfig = {
-    connected: { color: 'bg-green-500', text: 'Connected' },
-    connecting: { color: 'bg-yellow-500', text: 'Connecting...' },
-    disconnected: { color: 'bg-red-500', text: 'Disconnected' },
-    reconnecting: { color: 'bg-yellow-500', text: 'Reconnecting...' },
+    connected: { color: 'bg-green-500', glow: 'shadow-[0_0_6px_rgba(34,197,94,0.8)]', text: 'Connected', textColor: 'text-green-400' },
+    connecting: { color: 'bg-yellow-500', glow: 'shadow-[0_0_6px_rgba(234,179,8,0.8)] animate-pulse', text: 'Connecting...', textColor: 'text-yellow-400' },
+    disconnected: { color: 'bg-red-500', glow: '', text: 'Disconnected', textColor: 'text-red-400' },
+    reconnecting: { color: 'bg-yellow-500', glow: 'shadow-[0_0_6px_rgba(234,179,8,0.8)] animate-pulse', text: 'Reconnecting...', textColor: 'text-yellow-400' },
   };
 
   const config = statusConfig[status];
 
   return (
     <div className="flex items-center gap-2">
-      <div className={`w-2 h-2 rounded-full ${config.color}`} />
-      <span className="text-sm text-gray-400">{config.text}</span>
+      <div className={`w-2 h-2 rounded-full ${config.color} ${config.glow}`} />
+      <span className={`text-sm ${config.textColor}`}>{config.text}</span>
     </div>
   );
 }
@@ -55,7 +55,7 @@ function CurrentTime() {
 
   return (
     <div className="text-right">
-      <div className="text-green-500 font-mono text-lg">{timeString}</div>
+      <div className="text-green-400 font-mono text-lg tabular-nums">{timeString}</div>
       <div className="text-gray-400 text-xs">{dateString}</div>
       <div className="text-gray-500 text-xs">{timezone}</div>
     </div>
@@ -103,13 +103,18 @@ export function Header({
       <div className="flex items-center justify-between gap-4 flex-wrap">
         {/* Left section: Logo and Title */}
         <div className="flex items-center gap-3">
-          {/* Logo placeholder */}
-          <div className="w-10 h-10 border-2 border-green-700 rounded flex items-center justify-center text-green-700 text-xs">
-            LOGO
+          {/* Logo placeholder box - polished with gradient and glow */}
+          <div className="w-11 h-11 border-2 border-green-500/60 rounded-lg flex items-center justify-center bg-gradient-to-br from-green-950/50 to-green-900/30 shadow-[0_0_15px_rgba(34,197,94,0.25)] animate-glow-pulse">
+            <span className="text-green-400 font-bold text-xl drop-shadow-[0_0_4px_rgba(34,197,94,0.6)]">E</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-green-500">
-            Edge Trading Buddy
-          </h1>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-green-400 tracking-tight drop-shadow-[0_0_8px_rgba(34,197,94,0.3)]">
+              Edge Trading Buddy
+            </h1>
+            <p className="text-[10px] text-green-600 hidden sm:block -mt-0.5 tracking-wider uppercase">
+              Level 2 Order Book Analysis
+            </p>
+          </div>
         </div>
 
         {/* Center section: Trading controls */}
@@ -127,7 +132,7 @@ export function Header({
               onKeyDown={handleKeyDown}
               placeholder="AAPL"
               disabled={isTracking}
-              className="bg-gray-900 border border-green-800 rounded px-3 py-1.5 text-green-500 font-mono uppercase w-24 focus:outline-none focus:border-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-gray-900 border border-green-800 rounded px-3 py-1.5 text-green-400 font-mono uppercase w-24 focus:outline-none focus:border-green-500 focus-glow disabled:opacity-50 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -135,10 +140,10 @@ export function Header({
           <button
             onClick={handleTrackToggle}
             disabled={!isTracking && !symbolInput.trim()}
-            className={`px-4 py-1.5 rounded font-bold transition-colors ${
+            className={`px-5 py-1.5 rounded font-bold transition-all duration-200 ${
               isTracking
-                ? 'bg-red-600 hover:bg-red-700 text-white'
-                : 'bg-green-600 hover:bg-green-700 text-black disabled:opacity-50 disabled:cursor-not-allowed'
+                ? 'bg-red-600 hover:bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.4)]'
+                : 'bg-green-600 hover:bg-green-500 text-black shadow-[0_0_12px_rgba(34,197,94,0.4)] disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none'
             }`}
           >
             {isTracking ? 'STOP' : 'TRACK'}
@@ -153,7 +158,7 @@ export function Header({
               id="timeframe"
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value)}
-              className="bg-gray-900 border border-green-800 rounded px-2 py-1.5 text-green-500 focus:outline-none focus:border-green-500"
+              className="bg-gray-900 border border-green-800 rounded px-2 py-1.5 text-green-400 focus:outline-none focus:border-green-500 focus-glow"
             >
               <option value="1m">1m</option>
               <option value="5m">5m</option>

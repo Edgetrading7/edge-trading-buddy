@@ -23,25 +23,25 @@ const IndicatorRow = memo(function IndicatorRow({ label, value, isAbovePrice, is
   const colorClass = isCurrentPrice
     ? 'text-gray-200'
     : isAbovePrice
-      ? 'text-green-500'
-      : 'text-red-500';
+      ? 'text-green-400'
+      : 'text-red-400';
 
   const bgClass = isCurrentPrice
     ? 'bg-gray-800'
     : isAbovePrice
-      ? 'bg-green-950'
-      : 'bg-red-950';
+      ? 'bg-green-950/70'
+      : 'bg-red-950/70';
 
   const borderClass = isCurrentPrice
     ? 'border-gray-600'
     : isAbovePrice
-      ? 'border-green-700'
-      : 'border-red-700';
+      ? 'border-green-800'
+      : 'border-red-800';
 
   return (
-    <div className={`flex justify-between items-center px-3 py-2 ${bgClass} border ${borderClass} rounded`}>
+    <div className={`flex justify-between items-center px-3 py-2 ${bgClass} border ${borderClass} rounded value-transition`}>
       <span className="text-gray-400 text-sm font-medium">{label}</span>
-      <span className={`font-mono font-bold ${colorClass}`}>
+      <span className={`font-mono font-bold tabular-nums value-transition ${colorClass}`}>
         ${value.toFixed(2)}
       </span>
     </div>
@@ -56,7 +56,7 @@ const IndicatorRow = memo(function IndicatorRow({ label, value, isAbovePrice, is
  */
 export const EmaColumn = memo(function EmaColumn({ currentPrice, ema9, ema20, vwap }: EmaColumnProps) {
   return (
-    <div className="flex flex-col gap-1 w-48">
+    <div className="flex flex-col gap-1.5 w-48 bg-gray-900/50 rounded-lg p-3 border border-gray-800 card-hover">
       {/* Header */}
       <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-1">
         EMA Stack

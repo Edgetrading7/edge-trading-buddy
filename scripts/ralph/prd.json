@@ -627,7 +627,7 @@
         "Backend typecheck passes: cd backend && python -m py_compile main.py"
       ],
       "priority": 35,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 4: Performance"
     },
     {
@@ -645,7 +645,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 36,
-      "passes": false,
+      "passes": true,
       "notes": "Phase 4: Visual polish"
     }
   ]
