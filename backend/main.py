@@ -35,6 +35,11 @@ from rt_volume import (
     VwapData,
     serialize_vwap_data,
 )
+from tick_data import (
+    TickDataManager,
+    TickData,
+    serialize_tick_data,
+)
 
 app = FastAPI(
     title="Edge Trading Buddy",
@@ -63,6 +68,7 @@ class ConnectionManager:
         self._ibkr_manager: IBKRConnectionManager | None = None
         self._depth_manager: MarketDepthManager | None = None
         self._rt_volume_manager: RTVolumeManager | None = None
+        self._tick_data_manager: TickDataManager | None = None
         self._main_num_rows: int = 15  # Default main ladder rows
         self._deep_num_rows: int = 50  # Default depth scanner rows
 
@@ -115,6 +121,10 @@ class ConnectionManager:
         """Handle VWAP updates from RT Volume."""
         await self.broadcast(serialize_vwap_data(data))
 
+    async def _on_tick_update(self, data: TickData) -> None:
+        """Handle tick data updates (price, bid, ask, spread)."""
+        await self.broadcast(serialize_tick_data(data))
+
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
         if is_mock_mode_enabled():
@@ -136,10 +146,18 @@ class ConnectionManager:
                 ib=self._ibkr_manager.ib,
                 on_vwap_update=self._on_vwap_update,
             )
+            self._tick_data_manager = TickDataManager(
+                ib=self._ibkr_manager.ib,
+                on_tick_update=self._on_tick_update,
+            )
         return success
 
     async def shutdown_ibkr(self) -> None:
         """Shutdown IBKR connection."""
+        if self._tick_data_manager and self._tick_data_manager.is_subscribed:
+            await self._tick_data_manager.unsubscribe()
+        self._tick_data_manager = None
+
         if self._rt_volume_manager and self._rt_volume_manager.is_subscribed:
             await self._rt_volume_manager.unsubscribe()
         self._rt_volume_manager = None
@@ -177,9 +195,18 @@ class ConnectionManager:
                 await self._rt_volume_manager.subscribe(
                     symbol=self._tracking_symbol,
                 )
+            # Subscribe to tick data for price/bid/ask/spread
+            if self._tick_data_manager:
+                await self._tick_data_manager.subscribe(
+                    symbol=self._tracking_symbol,
+                )
 
     async def stop_tracking(self) -> None:
         """Stop tracking."""
+        # Cancel tick data subscription if active
+        if self._tick_data_manager and self._tick_data_manager.is_subscribed:
+            await self._tick_data_manager.unsubscribe()
+
         # Cancel RT Volume subscription if active
         if self._rt_volume_manager and self._rt_volume_manager.is_subscribed:
             await self._rt_volume_manager.unsubscribe()
