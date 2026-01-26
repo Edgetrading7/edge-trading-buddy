@@ -93,7 +93,7 @@ function App() {
                   ema20={marketData.indicators.ema20}
                   vwap={marketData.indicators.vwap}
                 />
-                <PositionCalculator />
+                <PositionCalculator atr={marketData.indicators.atr} />
               </div>
             </div>
           ) : (

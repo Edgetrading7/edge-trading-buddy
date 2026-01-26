@@ -1,13 +1,25 @@
 import { useState, useEffect, useMemo } from 'react';
+import { AlertTriangle } from 'lucide-react';
 
 const CAPITAL_STORAGE_KEY = 'edgeTrading_capital';
+const ATR_INTERVAL_KEY = 'edgeTrading_atrInterval';
+const ATR_PERIODS_KEY = 'edgeTrading_atrPeriods';
+
+// ATR time interval options
+const ATR_INTERVALS = ['1m', '5m', '15m', '30m', '1h'] as const;
+type AtrInterval = typeof ATR_INTERVALS[number];
+
+interface PositionCalculatorProps {
+  atr?: number; // ATR value from market data
+}
 
 /**
  * Position Calculator Panel component.
  * Calculates position size based on risk parameters.
  * Capital is persisted to localStorage.
+ * Includes ATR-based stop loss alternatives.
  */
-export function PositionCalculator() {
+export function PositionCalculator({ atr = 0 }: PositionCalculatorProps) {
   // Load capital from localStorage, default to 10000
   const [capital, setCapital] = useState<string>(() => {
     const stored = localStorage.getItem(CAPITAL_STORAGE_KEY);
@@ -17,12 +29,33 @@ export function PositionCalculator() {
   const [breakoutHigh, setBreakoutHigh] = useState<string>('');
   const [actualEntry, setActualEntry] = useState<string>('');
 
+  // ATR configuration state
+  const [atrInterval, setAtrInterval] = useState<AtrInterval>(() => {
+    const stored = localStorage.getItem(ATR_INTERVAL_KEY);
+    return (stored as AtrInterval) || '5m';
+  });
+  const [atrPeriods, setAtrPeriods] = useState<string>(() => {
+    const stored = localStorage.getItem(ATR_PERIODS_KEY);
+    return stored ?? '10';
+  });
+
   // Persist capital to localStorage when it changes
   useEffect(() => {
     if (capital) {
       localStorage.setItem(CAPITAL_STORAGE_KEY, capital);
     }
   }, [capital]);
+
+  // Persist ATR configuration
+  useEffect(() => {
+    localStorage.setItem(ATR_INTERVAL_KEY, atrInterval);
+  }, [atrInterval]);
+
+  useEffect(() => {
+    if (atrPeriods) {
+      localStorage.setItem(ATR_PERIODS_KEY, atrPeriods);
+    }
+  }, [atrPeriods]);
 
   // Calculate position sizing values
   const calculations = useMemo(() => {
@@ -47,6 +80,28 @@ export function PositionCalculator() {
       isValid: riskPerShare > 0 && capitalNum > 0,
     };
   }, [capital, stopLoss, actualEntry]);
+
+  // Calculate ATR-based stop loss alternatives
+  const atrCalculations = useMemo(() => {
+    const actualEntryNum = parseFloat(actualEntry) || 0;
+    const stopLossNum = parseFloat(stopLoss) || 0;
+
+    // Calculate 0.5 ATR and 1.0 ATR stop loss levels
+    const halfAtrStop = actualEntryNum > 0 && atr > 0 ? actualEntryNum - (0.5 * atr) : 0;
+    const fullAtrStop = actualEntryNum > 0 && atr > 0 ? actualEntryNum - (1.0 * atr) : 0;
+
+    // Check if user's stop loss is tighter than 0.5 ATR stop
+    const userRisk = actualEntryNum - stopLossNum;
+    const halfAtrRisk = 0.5 * atr;
+    const isTooTight = stopLossNum > 0 && actualEntryNum > 0 && atr > 0 && userRisk < halfAtrRisk;
+
+    return {
+      halfAtrStop,
+      fullAtrStop,
+      isTooTight,
+      hasValidEntry: actualEntryNum > 0,
+    };
+  }, [actualEntry, stopLoss, atr]);
 
   return (
     <div className="bg-gray-900 border border-gray-700 rounded-lg p-4 w-72">
@@ -150,6 +205,91 @@ export function PositionCalculator() {
           </div>
           <div className="text-xs text-gray-500 text-center mt-1">shares</div>
         </div>
+      </div>
+
+      {/* Divider */}
+      <div className="border-t border-gray-700 my-4" />
+
+      {/* ATR-Based Stop Loss Alternatives */}
+      <div className="space-y-3">
+        {/* ATR Configuration */}
+        <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-2">
+          ATR Configuration
+        </div>
+
+        <div className="flex gap-2">
+          {/* Time Interval Dropdown */}
+          <div className="flex-1">
+            <label className="block text-xs text-gray-400 mb-1">Interval</label>
+            <select
+              value={atrInterval}
+              onChange={(e) => setAtrInterval(e.target.value as AtrInterval)}
+              className="w-full bg-gray-800 border border-gray-600 rounded px-2 py-2 text-gray-200 text-sm focus:outline-none focus:border-gray-500"
+            >
+              {ATR_INTERVALS.map((interval) => (
+                <option key={interval} value={interval}>
+                  {interval}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Number of Periods Input */}
+          <div className="flex-1">
+            <label className="block text-xs text-gray-400 mb-1">Periods</label>
+            <input
+              type="number"
+              min="1"
+              max="50"
+              value={atrPeriods}
+              onChange={(e) => setAtrPeriods(e.target.value)}
+              className="w-full bg-gray-800 border border-gray-600 rounded px-2 py-2 text-gray-200 text-sm font-mono focus:outline-none focus:border-gray-500"
+              placeholder="10"
+            />
+          </div>
+        </div>
+
+        {/* Current ATR Display */}
+        <div className="flex justify-between items-center">
+          <span className="text-xs text-gray-400">Current ATR</span>
+          <span className={`font-mono ${atr > 0 ? 'text-yellow-400' : 'text-gray-600'}`}>
+            ${atr.toFixed(4)}
+          </span>
+        </div>
+
+        {/* Divider */}
+        <div className="border-t border-gray-700 my-2" />
+
+        {/* ATR-Based Stops Header */}
+        <div className="text-center text-xs text-gray-500 uppercase tracking-wider">
+          ATR-Based Stops
+        </div>
+
+        {/* 0.5 ATR Stop */}
+        <div className="flex justify-between items-center">
+          <span className="text-xs text-gray-400">0.5 ATR Stop</span>
+          <span className={`font-mono ${atrCalculations.hasValidEntry && atr > 0 ? 'text-orange-400' : 'text-gray-600'}`}>
+            ${atrCalculations.halfAtrStop > 0 ? atrCalculations.halfAtrStop.toFixed(2) : '0.00'}
+          </span>
+        </div>
+
+        {/* 1.0 ATR Stop */}
+        <div className="flex justify-between items-center">
+          <span className="text-xs text-gray-400">1.0 ATR Stop</span>
+          <span className={`font-mono ${atrCalculations.hasValidEntry && atr > 0 ? 'text-orange-400' : 'text-gray-600'}`}>
+            ${atrCalculations.fullAtrStop > 0 ? atrCalculations.fullAtrStop.toFixed(2) : '0.00'}
+          </span>
+        </div>
+
+        {/* Warning if stop loss is tighter than 0.5 ATR */}
+        {atrCalculations.isTooTight && (
+          <div className="flex items-center gap-2 bg-yellow-900/30 border border-yellow-700 rounded p-2 mt-2">
+            <AlertTriangle className="w-4 h-4 text-yellow-500 flex-shrink-0" />
+            <span className="text-xs text-yellow-400">
+              Stop Loss tighter than 0.5 ATR - may get stopped out by normal volatility
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
