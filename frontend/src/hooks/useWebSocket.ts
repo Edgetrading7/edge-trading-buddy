@@ -7,6 +7,7 @@ import type {
   LargeOrderAlert,
   StackedWallAlert,
   PriceCrossingAlert,
+  SettingsMessage,
 } from '../types/websocket';
 
 const WS_URL = 'ws://localhost:8000/ws';
@@ -34,6 +35,8 @@ export interface UseWebSocketReturn {
   updatePriceLevels: (stopLoss: number, actualEntry: number, riskPerShare: number) => void;
   momentumConfig: { threshold1: number; threshold2: number; threshold3: number };
   updateMomentumConfig: (threshold1: number, threshold2: number, threshold3: number) => void;
+  ladderLevels: { main: number; depth: number };
+  persistedSettings: SettingsMessage | null;
 }
 
 export function useWebSocket(): UseWebSocketReturn {
@@ -60,6 +63,11 @@ export function useWebSocket(): UseWebSocketReturn {
     threshold2: 3.0,
     threshold3: 5.0,
   });
+  const [ladderLevels, setLadderLevels] = useState({
+    main: 15,
+    depth: 50,
+  });
+  const [persistedSettings, setPersistedSettings] = useState<SettingsMessage | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -205,6 +213,29 @@ export function useWebSocket(): UseWebSocketReturn {
               threshold3: message.velocity_threshold_3,
             });
             break;
+
+          case 'settings':
+            // Apply persisted settings from backend
+            setPersistedSettings(message);
+            setLargeOrderThresholds({
+              large: message.large_order_threshold,
+              huge: message.huge_order_threshold,
+            });
+            setStackedWallConfig({
+              minLevels: message.iceberg_min_levels,
+              growthRatio: message.iceberg_growth_ratio,
+              minVolume: message.iceberg_min_volume,
+            });
+            setMomentumConfig({
+              threshold1: message.momentum_threshold_1,
+              threshold2: message.momentum_threshold_2,
+              threshold3: message.momentum_threshold_3,
+            });
+            setLadderLevels({
+              main: message.main_ladder_levels,
+              depth: message.depth_scanner_levels,
+            });
+            break;
         }
       } catch (e) {
         console.error('Failed to parse WebSocket message:', e);
@@ -335,5 +366,7 @@ export function useWebSocket(): UseWebSocketReturn {
     updatePriceLevels,
     momentumConfig,
     updateMomentumConfig,
+    ladderLevels,
+    persistedSettings,
   };
 }

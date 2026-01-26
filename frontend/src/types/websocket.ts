@@ -114,6 +114,24 @@ export interface MomentumConfig {
   velocity_threshold_3: number;
 }
 
+// Persisted settings from backend
+export interface SettingsMessage {
+  type: 'settings';
+  capital: number;
+  atr_interval: string;
+  atr_periods: number;
+  large_order_threshold: number;
+  huge_order_threshold: number;
+  iceberg_min_levels: number;
+  iceberg_growth_ratio: number;
+  iceberg_min_volume: number;
+  momentum_threshold_1: number;
+  momentum_threshold_2: number;
+  momentum_threshold_3: number;
+  main_ladder_levels: number;
+  depth_scanner_levels: number;
+}
+
 // Full market data snapshot
 export interface MarketData {
   type: 'market_data';
@@ -172,7 +190,8 @@ export type ServerMessage =
   | StackedWallAlert
   | StackedWallConfig
   | PriceCrossingAlert
-  | MomentumConfig;
+  | MomentumConfig
+  | SettingsMessage;
 
 // Client -> Server messages
 export interface StartTrackingMessage {

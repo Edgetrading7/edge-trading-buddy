@@ -63,8 +63,8 @@ from large_order_detection import (
     serialize_large_order_alert,
 )
 from stacked_wall_detection import (
-    StackedWallDetector,
     StackedWallConfig,
+    StackedWallDetector,
     StackedWallAlert,
     serialize_stacked_wall_alert,
 )
@@ -72,6 +72,11 @@ from price_crossing_alerts import (
     PriceCrossingDetector,
     PriceCrossingAlert,
     serialize_price_crossing_alert,
+)
+from settings_persistence import (
+    get_settings_persistence,
+    SettingsPersistence,
+    serialize_settings,
 )
 
 app = FastAPI(
@@ -107,8 +112,10 @@ class ConnectionManager:
         self._large_order_detector: LargeOrderDetector | None = None
         self._stacked_wall_detector: StackedWallDetector | None = None
         self._price_crossing_detector: PriceCrossingDetector | None = None
-        self._main_num_rows: int = 15  # Default main ladder rows
-        self._deep_num_rows: int = 50  # Default depth scanner rows
+        self._settings: SettingsPersistence = get_settings_persistence()
+        # Use persisted settings for ladder rows
+        self._main_num_rows: int = self._settings.settings.main_ladder_levels
+        self._deep_num_rows: int = self._settings.settings.depth_scanner_levels
 
     async def connect(self, websocket: WebSocket) -> None:
         """Accept and register a new WebSocket connection."""
@@ -239,13 +246,22 @@ class ConnectionManager:
                 on_ema_update=self._on_ema_update,
                 on_first_15m_update=self._on_first_15m_update,
             )
-            # Initialize large order detector for wall detection
+            # Initialize large order detector for wall detection with persisted config
             self._large_order_detector = LargeOrderDetector(
                 on_alert=self._on_large_order_alert,
+                config=LargeOrderConfig(
+                    large_order_threshold=self._settings.settings.large_order_threshold,
+                    huge_order_threshold=self._settings.settings.huge_order_threshold,
+                ),
             )
-            # Initialize stacked wall (iceberg) detector
+            # Initialize stacked wall (iceberg) detector with persisted config
             self._stacked_wall_detector = StackedWallDetector(
                 on_alert=self._on_stacked_wall_alert,
+                config=StackedWallConfig(
+                    min_consecutive_levels=self._settings.settings.iceberg_min_levels,
+                    volume_growth_ratio=self._settings.settings.iceberg_growth_ratio,
+                    min_volume_threshold=self._settings.settings.iceberg_min_volume,
+                ),
             )
             # Initialize price crossing detector
             self._price_crossing_detector = PriceCrossingDetector(
@@ -300,17 +316,26 @@ class ConnectionManager:
         self._tracking_symbol = symbol.upper()
         self._is_tracking = True
 
-        # Initialize large order detector for both modes
+        # Initialize large order detector for both modes with persisted config
         if not self._large_order_detector:
             self._large_order_detector = LargeOrderDetector(
                 on_alert=self._on_large_order_alert,
+                config=LargeOrderConfig(
+                    large_order_threshold=self._settings.settings.large_order_threshold,
+                    huge_order_threshold=self._settings.settings.huge_order_threshold,
+                ),
             )
         self._large_order_detector.start_tracking(self._tracking_symbol)
 
-        # Initialize stacked wall (iceberg) detector for both modes
+        # Initialize stacked wall (iceberg) detector for both modes with persisted config
         if not self._stacked_wall_detector:
             self._stacked_wall_detector = StackedWallDetector(
                 on_alert=self._on_stacked_wall_alert,
+                config=StackedWallConfig(
+                    min_consecutive_levels=self._settings.settings.iceberg_min_levels,
+                    volume_growth_ratio=self._settings.settings.iceberg_growth_ratio,
+                    min_volume_threshold=self._settings.settings.iceberg_min_volume,
+                ),
             )
         self._stacked_wall_detector.start_tracking(self._tracking_symbol)
 
@@ -396,9 +421,10 @@ class ConnectionManager:
         self._mock_generator = None
 
     def set_depth_rows(self, main_rows: int = 15, deep_rows: int = 50) -> None:
-        """Configure number of rows for market depth requests."""
+        """Configure number of rows for market depth requests and persist."""
         self._main_num_rows = main_rows
         self._deep_num_rows = deep_rows
+        self._settings.update_ladder_levels(main_rows, deep_rows)
 
     async def update_atr_config(
         self, interval: str = "5m", periods: int = 10
@@ -411,12 +437,13 @@ class ConnectionManager:
     def update_large_order_thresholds(
         self, large_threshold: int = 10000, huge_threshold: int = 20000
     ) -> None:
-        """Update large order detection thresholds."""
+        """Update large order detection thresholds and persist."""
         if self._large_order_detector:
             self._large_order_detector.update_thresholds(
                 large_threshold=large_threshold,
                 huge_threshold=huge_threshold,
             )
+        self._settings.update_large_order_thresholds(large_threshold, huge_threshold)
 
     def get_large_order_config(self) -> dict[str, int]:
         """Get current large order detection configuration."""
@@ -425,7 +452,11 @@ class ConnectionManager:
                 "large_order_threshold": self._large_order_detector.config.large_order_threshold,
                 "huge_order_threshold": self._large_order_detector.config.huge_order_threshold,
             }
-        return {"large_order_threshold": 10000, "huge_order_threshold": 20000}
+        # Return persisted values if no detector
+        return {
+            "large_order_threshold": self._settings.settings.large_order_threshold,
+            "huge_order_threshold": self._settings.settings.huge_order_threshold,
+        }
 
     def update_stacked_wall_config(
         self,
@@ -433,13 +464,16 @@ class ConnectionManager:
         volume_growth_ratio: float = 1.5,
         min_volume_threshold: int = 5000,
     ) -> None:
-        """Update stacked wall (iceberg) detection configuration."""
+        """Update stacked wall (iceberg) detection configuration and persist."""
         if self._stacked_wall_detector:
             self._stacked_wall_detector.update_parameters(
                 min_consecutive_levels=min_consecutive_levels,
                 volume_growth_ratio=volume_growth_ratio,
                 min_volume_threshold=min_volume_threshold,
             )
+        self._settings.update_iceberg_config(
+            min_consecutive_levels, volume_growth_ratio, min_volume_threshold
+        )
 
     def get_stacked_wall_config(self) -> dict[str, int | float]:
         """Get current stacked wall detection configuration."""
@@ -449,10 +483,11 @@ class ConnectionManager:
                 "volume_growth_ratio": self._stacked_wall_detector.config.volume_growth_ratio,
                 "min_volume_threshold": self._stacked_wall_detector.config.min_volume_threshold,
             }
+        # Return persisted values if no detector
         return {
-            "min_consecutive_levels": 3,
-            "volume_growth_ratio": 1.5,
-            "min_volume_threshold": 5000,
+            "min_consecutive_levels": self._settings.settings.iceberg_min_levels,
+            "volume_growth_ratio": self._settings.settings.iceberg_growth_ratio,
+            "min_volume_threshold": self._settings.settings.iceberg_min_volume,
         }
 
     def update_price_levels(
@@ -475,13 +510,14 @@ class ConnectionManager:
         threshold2: float = 3.0,
         threshold3: float = 5.0,
     ) -> None:
-        """Update momentum velocity thresholds for chevron count."""
+        """Update momentum velocity thresholds for chevron count and persist."""
         if self._momentum_calculator:
             self._momentum_calculator.set_velocity_thresholds(
                 threshold1=threshold1,
                 threshold2=threshold2,
                 threshold3=threshold3,
             )
+        self._settings.update_momentum_thresholds(threshold1, threshold2, threshold3)
 
     def get_momentum_config(self) -> dict[str, float]:
         """Get current momentum configuration."""
@@ -491,11 +527,16 @@ class ConnectionManager:
                 "velocity_threshold_2": self._momentum_calculator.config.velocity_threshold_2,
                 "velocity_threshold_3": self._momentum_calculator.config.velocity_threshold_3,
             }
+        # Return persisted values if no momentum calculator
         return {
-            "velocity_threshold_1": 1.0,
-            "velocity_threshold_2": 3.0,
-            "velocity_threshold_3": 5.0,
+            "velocity_threshold_1": self._settings.settings.momentum_threshold_1,
+            "velocity_threshold_2": self._settings.settings.momentum_threshold_2,
+            "velocity_threshold_3": self._settings.settings.momentum_threshold_3,
         }
+
+    def get_all_settings(self) -> dict[str, Any]:
+        """Get all persisted settings for WebSocket transmission."""
+        return self._settings.get_all_settings()
 
     async def check_price_crossings(self, current_price: float) -> None:
         """Check for price crossing alerts."""
@@ -667,6 +708,12 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
             "status": "connected",
             "mock_mode": is_mock_mode_enabled(),
         },
+        websocket,
+    )
+
+    # Send all persisted settings to the client
+    await manager.send_personal_message(
+        manager.get_all_settings(),
         websocket,
     )
 
