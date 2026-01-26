@@ -6,6 +6,7 @@ import { DepthScanner } from './components/DepthScanner';
 import { VwapIndicator } from './components/VwapIndicator';
 import { EmaColumn } from './components/EmaColumn';
 import { PositionCalculator } from './components/PositionCalculator';
+import { ReferenceData } from './components/ReferenceData';
 
 function App() {
   const {
@@ -85,7 +86,7 @@ function App() {
                 vwap={marketData.indicators.vwap}
               />
 
-              {/* EMA Column and Position Calculator - side by side */}
+              {/* EMA Column, Position Calculator, and Reference Data - side by side */}
               <div className="flex justify-center gap-4 flex-wrap">
                 <EmaColumn
                   currentPrice={marketData.current_price}
@@ -94,6 +95,10 @@ function App() {
                   vwap={marketData.indicators.vwap}
                 />
                 <PositionCalculator atr={marketData.indicators.atr} />
+                <ReferenceData
+                  first15mOpen={marketData.indicators.first_15m_open}
+                  first15mClose={marketData.indicators.first_15m_close}
+                />
               </div>
             </div>
           ) : (
