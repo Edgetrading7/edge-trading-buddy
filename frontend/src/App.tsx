@@ -1,4 +1,5 @@
 import { useWebSocket } from './hooks/useWebSocket';
+import { useAudioAlerts, useAlertSounds } from './hooks/useAudioAlerts';
 import { Header } from './components/Header';
 import { CurrentPriceDisplay } from './components/CurrentPriceDisplay';
 import { Level2Ladder } from './components/Level2Ladder';
@@ -12,6 +13,7 @@ import { Legend } from './components/Legend';
 import { LargeOrderSettings } from './components/LargeOrderSettings';
 import { AlertBanner } from './components/AlertBanner';
 import { PriceCrossingAlertBanner } from './components/PriceCrossingAlertBanner';
+import { AudioControls } from './components/AudioControls';
 
 function App() {
   const {
@@ -31,6 +33,12 @@ function App() {
     updatePriceLevels,
   } = useWebSocket();
 
+  // Audio alerts
+  const audioAlerts = useAudioAlerts();
+
+  // Connect alert states to audio
+  useAlertSounds(audioAlerts, largeOrderAlert, stackedWallAlert, priceCrossingAlert);
+
   return (
     <div className="min-h-screen bg-black text-green-500 flex flex-col">
       <Header
@@ -43,7 +51,15 @@ function App() {
       />
       <main className="flex-1 p-4">
         {/* Settings row */}
-        <div className="flex justify-end mb-2">
+        <div className="flex justify-end items-center gap-4 mb-2">
+          <AudioControls
+            isEnabled={audioAlerts.isEnabled}
+            isMuted={audioAlerts.isMuted}
+            volume={audioAlerts.volume}
+            onEnableAudio={audioAlerts.enableAudio}
+            onToggleMute={() => audioAlerts.setMuted(!audioAlerts.isMuted)}
+            onVolumeChange={audioAlerts.setVolume}
+          />
           <LargeOrderSettings
             currentThresholds={largeOrderThresholds}
             onUpdateThresholds={updateLargeOrderThresholds}
