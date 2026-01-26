@@ -4,6 +4,7 @@ import type {
   ServerMessage,
   MarketData,
   ClientMessage,
+  LargeOrderAlert,
 } from '../types/websocket';
 
 const WS_URL = 'ws://localhost:8000/ws';
@@ -21,6 +22,9 @@ export interface UseWebSocketReturn {
   startTracking: (symbol: string) => void;
   stopTracking: () => void;
   error: string | null;
+  largeOrderAlert: LargeOrderAlert | null;
+  largeOrderThresholds: { large: number; huge: number };
+  updateLargeOrderThresholds: (large: number, huge: number) => void;
 }
 
 export function useWebSocket(): UseWebSocketReturn {
@@ -30,6 +34,11 @@ export function useWebSocket(): UseWebSocketReturn {
   const [isTracking, setIsTracking] = useState(false);
   const [trackingSymbol, setTrackingSymbol] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [largeOrderAlert, setLargeOrderAlert] = useState<LargeOrderAlert | null>(null);
+  const [largeOrderThresholds, setLargeOrderThresholds] = useState({
+    large: 10000,
+    huge: 20000,
+  });
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -140,6 +149,17 @@ export function useWebSocket(): UseWebSocketReturn {
           case 'error':
             setError(message.message);
             break;
+
+          case 'large_order_alert':
+            setLargeOrderAlert(message);
+            break;
+
+          case 'large_order_config':
+            setLargeOrderThresholds({
+              large: message.large_order_threshold,
+              huge: message.huge_order_threshold,
+            });
+            break;
         }
       } catch (e) {
         console.error('Failed to parse WebSocket message:', e);
@@ -193,7 +213,21 @@ export function useWebSocket(): UseWebSocketReturn {
   const stopTracking = useCallback(() => {
     sendMessage({ type: 'stop_tracking' });
     setMarketData(null);
+    setLargeOrderAlert(null);
   }, [sendMessage]);
+
+  const updateLargeOrderThresholds = useCallback(
+    (large: number, huge: number) => {
+      sendMessage({
+        type: 'update_large_order_config',
+        large_threshold: large,
+        huge_threshold: huge,
+      });
+      // Optimistically update local state
+      setLargeOrderThresholds({ large, huge });
+    },
+    [sendMessage]
+  );
 
   return {
     connectionStatus,
@@ -204,5 +238,8 @@ export function useWebSocket(): UseWebSocketReturn {
     startTracking,
     stopTracking,
     error,
+    largeOrderAlert,
+    largeOrderThresholds,
+    updateLargeOrderThresholds,
   };
 }

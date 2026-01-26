@@ -9,6 +9,7 @@ import { PositionCalculator } from './components/PositionCalculator';
 import { ReferenceData } from './components/ReferenceData';
 import { TradingViewPlaceholder } from './components/TradingViewPlaceholder';
 import { Legend } from './components/Legend';
+import { LargeOrderSettings } from './components/LargeOrderSettings';
 
 function App() {
   const {
@@ -20,6 +21,9 @@ function App() {
     startTracking,
     stopTracking,
     error,
+    largeOrderAlert,
+    largeOrderThresholds,
+    updateLargeOrderThresholds,
   } = useWebSocket();
 
   return (
@@ -33,9 +37,35 @@ function App() {
         onStopTracking={stopTracking}
       />
       <main className="flex-1 p-4">
+        {/* Settings row */}
+        <div className="flex justify-end mb-2">
+          <LargeOrderSettings
+            currentThresholds={largeOrderThresholds}
+            onUpdateThresholds={updateLargeOrderThresholds}
+          />
+        </div>
+
         {error && (
           <div className="bg-red-900 text-red-300 p-3 rounded mb-4">
             {error}
+          </div>
+        )}
+
+        {/* Wall alerts - show when large orders detected */}
+        {largeOrderAlert && (largeOrderAlert.has_bid_wall || largeOrderAlert.has_ask_wall) && (
+          <div className="space-y-2 mb-4">
+            {largeOrderAlert.has_bid_wall && (
+              <div className="bg-green-900/50 border border-green-600 text-green-300 p-3 rounded flex items-center justify-center gap-2">
+                <span className="text-lg font-bold">BID WALL:</span>
+                <span>{largeOrderAlert.bid_wall_count} large order{largeOrderAlert.bid_wall_count !== 1 ? 's' : ''}</span>
+              </div>
+            )}
+            {largeOrderAlert.has_ask_wall && (
+              <div className="bg-red-900/50 border border-red-600 text-red-300 p-3 rounded flex items-center justify-center gap-2">
+                <span className="text-lg font-bold">ASK WALL:</span>
+                <span>{largeOrderAlert.ask_wall_count} large order{largeOrderAlert.ask_wall_count !== 1 ? 's' : ''}</span>
+              </div>
+            )}
           </div>
         )}
 

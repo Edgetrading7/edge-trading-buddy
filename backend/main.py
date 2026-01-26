@@ -56,6 +56,12 @@ from historical_data import (
     serialize_ema_data,
     serialize_first_15m_data,
 )
+from large_order_detection import (
+    LargeOrderDetector,
+    LargeOrderConfig,
+    LargeOrderAlert,
+    serialize_large_order_alert,
+)
 
 app = FastAPI(
     title="Edge Trading Buddy",
@@ -87,6 +93,7 @@ class ConnectionManager:
         self._tick_data_manager: TickDataManager | None = None
         self._momentum_calculator: MomentumCalculator | None = None
         self._historical_data_manager: HistoricalDataManager | None = None
+        self._large_order_detector: LargeOrderDetector | None = None
         self._main_num_rows: int = 15  # Default main ladder rows
         self._deep_num_rows: int = 50  # Default depth scanner rows
 
@@ -135,6 +142,10 @@ class ConnectionManager:
         """Handle market depth updates from IBKR."""
         await self.broadcast(serialize_market_depth(data))
 
+        # Analyze for large orders
+        if self._large_order_detector:
+            await self._large_order_detector.analyze(data)
+
     async def _on_vwap_update(self, data: VwapData) -> None:
         """Handle VWAP updates from RT Volume."""
         await self.broadcast(serialize_vwap_data(data))
@@ -160,6 +171,10 @@ class ConnectionManager:
     async def _on_first_15m_update(self, data: First15mCandleData) -> None:
         """Handle first 15m candle updates from historical data."""
         await self.broadcast(serialize_first_15m_data(data))
+
+    async def _on_large_order_alert(self, alert: LargeOrderAlert) -> None:
+        """Handle large order detection alerts."""
+        await self.broadcast(serialize_large_order_alert(alert))
 
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""
@@ -195,10 +210,18 @@ class ConnectionManager:
                 on_ema_update=self._on_ema_update,
                 on_first_15m_update=self._on_first_15m_update,
             )
+            # Initialize large order detector for wall detection
+            self._large_order_detector = LargeOrderDetector(
+                on_alert=self._on_large_order_alert,
+            )
         return success
 
     async def shutdown_ibkr(self) -> None:
         """Shutdown IBKR connection."""
+        if self._large_order_detector:
+            self._large_order_detector.stop_tracking()
+        self._large_order_detector = None
+
         if self._historical_data_manager:
             self._historical_data_manager.stop_tracking()
         self._historical_data_manager = None
@@ -231,6 +254,13 @@ class ConnectionManager:
 
         self._tracking_symbol = symbol.upper()
         self._is_tracking = True
+
+        # Initialize large order detector for both modes
+        if not self._large_order_detector:
+            self._large_order_detector = LargeOrderDetector(
+                on_alert=self._on_large_order_alert,
+            )
+        self._large_order_detector.start_tracking(self._tracking_symbol)
 
         if is_mock_mode_enabled():
             self._mock_generator = MockDataGenerator()
@@ -270,6 +300,10 @@ class ConnectionManager:
 
     async def stop_tracking(self) -> None:
         """Stop tracking."""
+        # Stop large order detector
+        if self._large_order_detector:
+            self._large_order_detector.stop_tracking()
+
         # Stop historical data manager
         if self._historical_data_manager:
             self._historical_data_manager.stop_tracking()
@@ -307,6 +341,25 @@ class ConnectionManager:
             config = ATRConfig(interval=interval, periods=periods)
             await self._historical_data_manager.update_config(config)
 
+    def update_large_order_thresholds(
+        self, large_threshold: int = 10000, huge_threshold: int = 20000
+    ) -> None:
+        """Update large order detection thresholds."""
+        if self._large_order_detector:
+            self._large_order_detector.update_thresholds(
+                large_threshold=large_threshold,
+                huge_threshold=huge_threshold,
+            )
+
+    def get_large_order_config(self) -> dict[str, int]:
+        """Get current large order detection configuration."""
+        if self._large_order_detector:
+            return {
+                "large_order_threshold": self._large_order_detector.config.large_order_threshold,
+                "huge_order_threshold": self._large_order_detector.config.huge_order_threshold,
+            }
+        return {"large_order_threshold": 10000, "huge_order_threshold": 20000}
+
     @property
     def is_tracking(self) -> bool:
         """Check if tracking is active."""
@@ -317,13 +370,38 @@ class ConnectionManager:
         """Get the currently tracked symbol."""
         return self._tracking_symbol
 
-    def generate_market_data(self) -> dict[str, Any] | None:
+    async def generate_market_data(self) -> dict[str, Any] | None:
         """Generate market data snapshot."""
         if not self._is_tracking or not self._tracking_symbol:
             return None
 
         if is_mock_mode_enabled() and self._mock_generator:
             snapshot = self._mock_generator.generate_snapshot(self._tracking_symbol)
+
+            # Analyze mock data for large orders
+            if self._large_order_detector:
+                # Convert mock levels to MarketDepthData format
+                mock_depth = MarketDepthData(
+                    symbol=snapshot.symbol,
+                    bid_levels=[
+                        Level2Entry(price=lvl.price, size=lvl.size)
+                        for lvl in snapshot.bid_levels
+                    ],
+                    ask_levels=[
+                        Level2Entry(price=lvl.price, size=lvl.size)
+                        for lvl in snapshot.ask_levels
+                    ],
+                    deep_bid_levels=[
+                        Level2Entry(price=lvl.price, size=lvl.size)
+                        for lvl in snapshot.deep_bid_levels
+                    ],
+                    deep_ask_levels=[
+                        Level2Entry(price=lvl.price, size=lvl.size)
+                        for lvl in snapshot.deep_ask_levels
+                    ],
+                )
+                await self._large_order_detector.analyze(mock_depth)
+
             return _serialize_market_data(snapshot)
 
         return None
@@ -390,12 +468,15 @@ async def shutdown_event() -> None:
 #   - atr_update: { type: "atr_update", symbol: string, atr: float, interval: string, periods: int }
 #   - ema_update: { type: "ema_update", symbol: string, ema9: float, ema20: float, interval: string }
 #   - first_15m_update: { type: "first_15m_update", symbol: string, open_price: float, close_price: float, is_available: bool }
+#   - large_order_alert: { type: "large_order_alert", symbol: string, bid_wall_count: int, ask_wall_count: int, ... }
+#   - large_order_config: { type: "large_order_config", large_order_threshold: int, huge_order_threshold: int }
 #
 # Inbound (client -> server):
 #   - ping: { type: "ping", timestamp: number }
 #   - start_tracking: { type: "start_tracking", symbol: string }
 #   - stop_tracking: { type: "stop_tracking" }
 #   - update_atr_config: { type: "update_atr_config", interval: string, periods: int }
+#   - update_large_order_config: { type: "update_large_order_config", large_threshold: int, huge_threshold: int }
 
 
 @app.websocket("/ws")
@@ -420,7 +501,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         """Background task to stream market data."""
         while True:
             if manager.is_tracking:
-                data = manager.generate_market_data()
+                data = await manager.generate_market_data()
                 if data:
                     await manager.send_personal_message(data, websocket)
             await asyncio.sleep(1.0)  # Update every second
@@ -474,6 +555,23 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     interval = message.get("interval", "5m")
                     periods = message.get("periods", 10)
                     await manager.update_atr_config(interval, periods)
+
+                elif msg_type == "update_large_order_config":
+                    # Update large order detection thresholds
+                    large_threshold = message.get("large_threshold", 10000)
+                    huge_threshold = message.get("huge_threshold", 20000)
+                    manager.update_large_order_thresholds(
+                        large_threshold=large_threshold,
+                        huge_threshold=huge_threshold,
+                    )
+                    # Send confirmation with current config
+                    await manager.send_personal_message(
+                        {
+                            "type": "large_order_config",
+                            **manager.get_large_order_config(),
+                        },
+                        websocket,
+                    )
 
             except asyncio.TimeoutError:
                 # Send a ping to keep connection alive

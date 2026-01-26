@@ -27,6 +27,30 @@ export interface Indicators {
   first_15m_close: number;
 }
 
+// Large order detection
+export interface LargeOrderInfo {
+  price: number;
+  size: number;
+  is_huge: boolean;
+}
+
+export interface LargeOrderAlert {
+  type: 'large_order_alert';
+  symbol: string;
+  bid_wall_count: number;
+  ask_wall_count: number;
+  bid_walls: LargeOrderInfo[];
+  ask_walls: LargeOrderInfo[];
+  has_bid_wall: boolean;
+  has_ask_wall: boolean;
+}
+
+export interface LargeOrderConfig {
+  type: 'large_order_config';
+  large_order_threshold: number;
+  huge_order_threshold: number;
+}
+
 // Full market data snapshot
 export interface MarketData {
   type: 'market_data';
@@ -79,7 +103,9 @@ export type ServerMessage =
   | PongMessage
   | PingMessage
   | ErrorMessage
-  | TrackingStatusMessage;
+  | TrackingStatusMessage
+  | LargeOrderAlert
+  | LargeOrderConfig;
 
 // Client -> Server messages
 export interface StartTrackingMessage {
@@ -96,8 +122,15 @@ export interface ClientPingMessage {
   timestamp: number;
 }
 
+export interface UpdateLargeOrderConfigMessage {
+  type: 'update_large_order_config';
+  large_threshold: number;
+  huge_threshold: number;
+}
+
 // Union type for all client messages
 export type ClientMessage =
   | StartTrackingMessage
   | StopTrackingMessage
-  | ClientPingMessage;
+  | ClientPingMessage
+  | UpdateLargeOrderConfigMessage;
