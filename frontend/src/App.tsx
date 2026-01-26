@@ -17,6 +17,8 @@ import { AlertBanner } from './components/AlertBanner';
 import { PriceCrossingAlertBanner } from './components/PriceCrossingAlertBanner';
 import { AudioControls } from './components/AudioControls';
 import { KeyboardShortcutsHelp } from './components/KeyboardShortcutsHelp';
+import { ErrorDisplay } from './components/ErrorDisplay';
+import { LoadingState } from './components/LoadingState';
 
 function App() {
   const {
@@ -39,6 +41,8 @@ function App() {
     momentumConfig,
     updateMomentumConfig,
   } = useWebSocket();
+
+  const hasMarketData = marketData !== null;
 
   // Audio alerts
   const audioAlerts = useAudioAlerts();
@@ -92,11 +96,12 @@ function App() {
           <KeyboardShortcutsHelp onToggleRef={handleToggleHelpRef} />
         </div>
 
-        {error && (
-          <div className="bg-red-900 text-red-300 p-3 rounded mb-4">
-            {error}
-          </div>
-        )}
+        {/* Error and Connection Status Display */}
+        <ErrorDisplay
+          error={error}
+          connectionStatus={connectionStatus}
+          isMockMode={isMockMode}
+        />
 
         {/* Alert Banners - for walls and iceberg formations */}
         <AlertBanner
@@ -178,13 +183,12 @@ function App() {
               <TradingViewPlaceholder height={200} />
             </div>
           ) : (
-            <div className="text-gray-500 text-center py-12">
-              {isTracking ? (
-                <p>Waiting for market data...</p>
-              ) : (
-                <p>Enter a symbol and click TRACK to begin</p>
-              )}
-            </div>
+            <LoadingState
+              isTracking={isTracking}
+              trackingSymbol={trackingSymbol}
+              hasMarketData={hasMarketData}
+              connectionStatus={connectionStatus}
+            />
           )}
         </div>
       </main>

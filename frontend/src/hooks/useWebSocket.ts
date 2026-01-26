@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ConnectionStatus,
+  IBKRStatus,
   ServerMessage,
   MarketData,
   ClientMessage,
@@ -18,6 +19,8 @@ const PONG_TIMEOUT_MS = 5000;
 
 export interface UseWebSocketReturn {
   connectionStatus: ConnectionStatus;
+  ibkrStatus: IBKRStatus;
+  ibkrMessage: string | null;
   marketData: MarketData | null;
   isMockMode: boolean;
   isTracking: boolean;
@@ -25,6 +28,7 @@ export interface UseWebSocketReturn {
   startTracking: (symbol: string) => void;
   stopTracking: () => void;
   error: string | null;
+  clearError: () => void;
   largeOrderAlert: LargeOrderAlert | null;
   largeOrderThresholds: { large: number; huge: number };
   updateLargeOrderThresholds: (large: number, huge: number) => void;
@@ -41,6 +45,8 @@ export interface UseWebSocketReturn {
 
 export function useWebSocket(): UseWebSocketReturn {
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
+  const [ibkrStatus, setIbkrStatus] = useState<IBKRStatus>('disconnected');
+  const [ibkrMessage, setIbkrMessage] = useState<string | null>(null);
   const [marketData, setMarketData] = useState<MarketData | null>(null);
   const [isMockMode, setIsMockMode] = useState(false);
   const [isTracking, setIsTracking] = useState(false);
@@ -179,6 +185,15 @@ export function useWebSocket(): UseWebSocketReturn {
             setError(message.message);
             break;
 
+          case 'ibkr_status':
+            setIbkrStatus(message.status);
+            setIbkrMessage(message.message);
+            // If IBKR has an error, propagate it as a user-visible error
+            if (message.status === 'error' && message.message) {
+              setError(message.message);
+            }
+            break;
+
           case 'large_order_alert':
             setLargeOrderAlert(message);
             break;
@@ -294,6 +309,10 @@ export function useWebSocket(): UseWebSocketReturn {
     setPriceCrossingAlert(null);
   }, [sendMessage]);
 
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
   const updateLargeOrderThresholds = useCallback(
     (large: number, huge: number) => {
       sendMessage({
@@ -349,6 +368,8 @@ export function useWebSocket(): UseWebSocketReturn {
 
   return {
     connectionStatus,
+    ibkrStatus,
+    ibkrMessage,
     marketData,
     isMockMode,
     isTracking,
@@ -356,6 +377,7 @@ export function useWebSocket(): UseWebSocketReturn {
     startTracking,
     stopTracking,
     error,
+    clearError,
     largeOrderAlert,
     largeOrderThresholds,
     updateLargeOrderThresholds,

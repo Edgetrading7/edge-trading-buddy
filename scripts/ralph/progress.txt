@@ -48,6 +48,9 @@
 - Settings Persistence: SettingsPersistence in `backend/settings_persistence.py` saves settings to user_settings.json
 - Backend sends all settings via "settings" WebSocket message on connection
 - Frontend receives SettingsMessage and applies settings to state (overrides localStorage defaults)
+- Error Display: ErrorDisplay component in `frontend/src/components/ErrorDisplay.tsx` for user-friendly errors
+- IBKR status via WebSocket: "ibkr_status" message with status (IBKRStatus) and message for specific errors
+- Loading State: LoadingState component in `frontend/src/components/LoadingState.tsx` for initial data fetch
 
 ---
 
@@ -612,4 +615,24 @@
   - KeyboardShortcutsHelp uses onToggleRef callback pattern to expose toggle function to parent
   - KEYBOARD_SHORTCUTS constant exports shortcut list for documentation display
   - Shortcuts check for input/textarea/select elements to avoid interfering with typing
+---
+
+## 2026-01-26 - US-052
+- What was implemented: Error handling and user feedback - clear error messages and loading states
+- Files changed:
+  - Created `frontend/src/components/ErrorDisplay.tsx` - Comprehensive error display with specific messages
+  - Created `frontend/src/components/LoadingState.tsx` - Loading and fallback states for data fetch
+  - Modified `frontend/src/types/websocket.ts` - Added IBKRStatus and IBKRStatusMessage types
+  - Modified `frontend/src/hooks/useWebSocket.ts` - Added ibkrStatus, ibkrMessage, clearError states
+  - Modified `frontend/src/App.tsx` - Integrated ErrorDisplay and LoadingState components
+- **Learnings for future iterations:**
+  - ErrorDisplay component provides specific messages for different error types (TWS, IBKR, WebSocket, network)
+  - getConnectionErrorInfo() helper parses error strings and returns contextual info with suggestions
+  - LoadingState component handles: not tracking, tracking but waiting for data, and connection issues
+  - IBKRStatusMessage type allows backend to send IBKR-specific connection status
+  - ibkr_status WebSocket message type: {status: IBKRStatus, message: string | null}
+  - ErrorDisplay shows reconnecting indicator with spinning icon when connectionStatus is 'reconnecting'
+  - ErrorDisplay shows connecting indicator when connectionStatus is 'connecting'
+  - DataFallback component (exported from LoadingState) can show individual data waiting states
+  - clearError() function allows dismissing errors programmatically
 ---

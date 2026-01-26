@@ -177,6 +177,15 @@ export interface TrackingStatusMessage {
   symbol: string | null;
 }
 
+// IBKR connection status
+export type IBKRStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+
+export interface IBKRStatusMessage {
+  type: 'ibkr_status';
+  status: IBKRStatus;
+  message: string | null;
+}
+
 // Union type for all server messages
 export type ServerMessage =
   | ConnectionStatusMessage
@@ -185,6 +194,7 @@ export type ServerMessage =
   | PingMessage
   | ErrorMessage
   | TrackingStatusMessage
+  | IBKRStatusMessage
   | LargeOrderAlert
   | LargeOrderConfig
   | StackedWallAlert
