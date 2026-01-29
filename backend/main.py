@@ -8,6 +8,18 @@ import json
 import time
 from typing import Any
 
+
+def _ensure_event_loop() -> None:
+    """Ensure an event loop exists for libraries that import-time bind to it."""
+    try:
+        asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+
+
+_ensure_event_loop()
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -190,16 +202,35 @@ class ConnectionManager:
         await self.broadcast(serialize_market_depth(data))
 
         # Analyze for large orders
+        large_order_alert: LargeOrderAlert | None = None
         if self._large_order_detector:
-            await self._large_order_detector.analyze(data)
+            large_order_alert = await self._large_order_detector.analyze(data)
 
         # Analyze for stacked wall (iceberg) formations
         if self._stacked_wall_detector:
             await self._stacked_wall_detector.analyze(data)
 
+        # Update momentum with order book imbalance
+        if self._momentum_calculator:
+            bid_volume, ask_volume = self._aggregate_depth_volume(data)
+            bid_wall_count = large_order_alert.bid_wall_count if large_order_alert else 0
+            ask_wall_count = large_order_alert.ask_wall_count if large_order_alert else 0
+            momentum_data = self._momentum_calculator.update_order_book(
+                bid_volume=bid_volume,
+                ask_volume=ask_volume,
+                bid_wall_count=bid_wall_count,
+                ask_wall_count=ask_wall_count,
+            )
+            if momentum_data:
+                await self.broadcast(serialize_momentum_data(momentum_data))
+
     async def _on_vwap_update(self, data: VwapData) -> None:
         """Handle VWAP updates from RT Volume."""
         await self.broadcast(serialize_vwap_data(data))
+        if self._momentum_calculator:
+            momentum_data = self._momentum_calculator.update_vwap(data.vwap)
+            if momentum_data:
+                await self.broadcast(serialize_momentum_data(momentum_data))
 
     async def _on_tick_update(self, data: TickData) -> None:
         """Handle tick data updates (price, bid, ask, spread)."""
@@ -207,7 +238,7 @@ class ConnectionManager:
 
         # Feed price tick to momentum calculator
         if self._momentum_calculator and data.last_price > 0:
-            momentum_data = self._momentum_calculator.add_tick(data.last_price)
+            momentum_data = self._momentum_calculator.update_price(data.last_price)
             if momentum_data:
                 await self.broadcast(serialize_momentum_data(momentum_data))
 
@@ -222,6 +253,10 @@ class ConnectionManager:
     async def _on_ema_update(self, data: EMAData) -> None:
         """Handle EMA updates from historical data."""
         await self.broadcast(serialize_ema_data(data))
+        if self._momentum_calculator:
+            momentum_data = self._momentum_calculator.update_emas(data.ema9, data.ema20)
+            if momentum_data:
+                await self.broadcast(serialize_momentum_data(momentum_data))
 
     async def _on_first_15m_update(self, data: First15mCandleData) -> None:
         """Handle first 15m candle updates from historical data."""
@@ -238,6 +273,20 @@ class ConnectionManager:
     async def _on_price_crossing_alert(self, alert: PriceCrossingAlert) -> None:
         """Handle price crossing alerts."""
         await self.broadcast(serialize_price_crossing_alert(alert))
+
+    def _aggregate_depth_volume(self, data: MarketDepthData) -> tuple[int, int]:
+        """Aggregate bid/ask volume across main and deep ladders."""
+        bid_by_price: dict[float, int] = {}
+        for level in data.bid_levels + data.deep_bid_levels:
+            if level.price not in bid_by_price:
+                bid_by_price[level.price] = level.size
+
+        ask_by_price: dict[float, int] = {}
+        for level in data.ask_levels + data.deep_ask_levels:
+            if level.price not in ask_by_price:
+                ask_by_price[level.price] = level.size
+
+        return sum(bid_by_price.values()), sum(ask_by_price.values())
 
     async def initialize_ibkr(self) -> bool:
         """Initialize IBKR connection manager (for live mode)."""

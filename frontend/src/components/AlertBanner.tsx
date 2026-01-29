@@ -54,32 +54,44 @@ export function AlertBanner({ largeOrderAlert, stackedWallAlert }: AlertBannerPr
         </div>
       )}
 
-      {/* Large Order Wall Alerts */}
-      {hasBidWall && largeOrderAlert && (
-        <div className="bg-green-900/50 border border-green-600 text-green-300 p-3 rounded flex items-center justify-center gap-2">
-          <span className="text-lg font-bold">BID WALL:</span>
-          <span>
-            {largeOrderAlert.bid_wall_count} large order{largeOrderAlert.bid_wall_count !== 1 ? 's' : ''}
-          </span>
-          {largeOrderAlert.bid_walls.length > 0 && (
-            <span className="text-sm text-green-400 ml-2">
-              (largest: {formatVolume(Math.max(...largeOrderAlert.bid_walls.map(w => w.size)))} @ ${largeOrderAlert.bid_walls.find(w => w.size === Math.max(...largeOrderAlert.bid_walls.map(ww => ww.size)))?.price.toFixed(2)})
-            </span>
-          )}
-        </div>
-      )}
+      {/* Large Order Wall Alerts - combined bar */}
+      {(hasBidWall || hasAskWall) && largeOrderAlert && (
+        <div className="flex overflow-hidden rounded border border-gray-700">
+          <div className="flex-1 bg-green-900/50 text-green-300 p-3 flex items-center justify-center gap-2 border-r border-gray-700">
+            <span className="text-lg font-bold">BID WALL:</span>
+            {hasBidWall ? (
+              <>
+                <span>
+                  {largeOrderAlert.bid_wall_count} large order{largeOrderAlert.bid_wall_count !== 1 ? 's' : ''}
+                </span>
+                {largeOrderAlert.bid_walls.length > 0 && (
+                  <span className="text-sm text-green-400 ml-2">
+                    (largest: {formatVolume(Math.max(...largeOrderAlert.bid_walls.map(w => w.size)))} @ ${largeOrderAlert.bid_walls.find(w => w.size === Math.max(...largeOrderAlert.bid_walls.map(ww => ww.size)))?.price.toFixed(2)})
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-sm text-gray-500">None</span>
+            )}
+          </div>
 
-      {hasAskWall && largeOrderAlert && (
-        <div className="bg-red-900/50 border border-red-600 text-red-300 p-3 rounded flex items-center justify-center gap-2">
-          <span className="text-lg font-bold">ASK WALL:</span>
-          <span>
-            {largeOrderAlert.ask_wall_count} large order{largeOrderAlert.ask_wall_count !== 1 ? 's' : ''}
-          </span>
-          {largeOrderAlert.ask_walls.length > 0 && (
-            <span className="text-sm text-red-400 ml-2">
-              (largest: {formatVolume(Math.max(...largeOrderAlert.ask_walls.map(w => w.size)))} @ ${largeOrderAlert.ask_walls.find(w => w.size === Math.max(...largeOrderAlert.ask_walls.map(ww => ww.size)))?.price.toFixed(2)})
-            </span>
-          )}
+          <div className="flex-1 bg-red-900/50 text-red-300 p-3 flex items-center justify-center gap-2">
+            <span className="text-lg font-bold">ASK WALL:</span>
+            {hasAskWall ? (
+              <>
+                <span>
+                  {largeOrderAlert.ask_wall_count} large order{largeOrderAlert.ask_wall_count !== 1 ? 's' : ''}
+                </span>
+                {largeOrderAlert.ask_walls.length > 0 && (
+                  <span className="text-sm text-red-400 ml-2">
+                    (largest: {formatVolume(Math.max(...largeOrderAlert.ask_walls.map(w => w.size)))} @ ${largeOrderAlert.ask_walls.find(w => w.size === Math.max(...largeOrderAlert.ask_walls.map(ww => ww.size)))?.price.toFixed(2)})
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-sm text-gray-500">None</span>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -6,9 +6,19 @@ Handles TWS connection lifecycle with auto-reconnect and status broadcasting
 import asyncio
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Awaitable
+from typing import Awaitable, Callable, Any
 
-from ib_insync import IB, Contract, util
+from asyncio_compat import ensure_event_loop
+from mock_data import is_mock_mode_enabled
+
+ensure_event_loop()
+
+if not is_mock_mode_enabled():
+    from ib_insync import IB, Contract, util
+else:
+    IB = Any
+    Contract = Any
+    util = None
 
 
 class ConnectionStatus(Enum):

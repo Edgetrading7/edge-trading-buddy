@@ -9,6 +9,10 @@ from datetime import datetime, time as dt_time
 from typing import Callable, Awaitable
 from zoneinfo import ZoneInfo
 
+from asyncio_compat import ensure_event_loop
+
+ensure_event_loop()
+
 from ib_insync import IB, Contract, BarData
 
 

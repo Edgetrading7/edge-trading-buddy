@@ -7,6 +7,10 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Callable, Awaitable
 
+from asyncio_compat import ensure_event_loop
+
+ensure_event_loop()
+
 from ib_insync import IB, Contract, Ticker
 
 

@@ -1,10 +1,8 @@
 """
 Momentum Calculator for Edge Trading Buddy
-Calculates momentum from recent price ticks for chevron display.
+Calculates aggregate momentum from price vs EMA/VWAP and order book imbalance.
 """
 
-import time
-from collections import deque
 from dataclasses import dataclass
 from typing import Callable, Awaitable, Literal
 
@@ -12,48 +10,37 @@ from typing import Callable, Awaitable, Literal
 @dataclass
 class MomentumConfig:
     """Configuration for momentum calculation."""
-    # Rolling window duration in seconds
-    window_seconds: float = 5.0
-
-    # Thresholds for chevron count (ticks per second)
-    # velocity >= threshold1 -> 1 chevron
-    # velocity >= threshold2 -> 2 chevrons
-    # velocity >= threshold3 -> 3 chevrons
-    velocity_threshold_1: float = 1.0   # 1+ ticks/sec for 1 chevron
-    velocity_threshold_2: float = 3.0   # 3+ ticks/sec for 2 chevrons
-    velocity_threshold_3: float = 5.0   # 5+ ticks/sec for 3 chevrons
-
-    # Minimum price change to count as directional movement
-    min_price_change: float = 0.001
-
-
-@dataclass
-class PriceTick:
-    """A single price tick with timestamp."""
-    price: float
-    timestamp: float
+    significant_imbalance_ratio: float = 1.5
+    velocity_threshold_1: float = 1.0
+    velocity_threshold_2: float = 3.0
+    velocity_threshold_3: float = 5.0
 
 
 @dataclass
 class MomentumData:
     """Calculated momentum data."""
     symbol: str
-    direction: Literal["bullish", "bearish"]
-    strength: int  # 1, 2, or 3 chevrons
-    velocity: float  # Weighted ticks per second
-    tick_count: int  # Number of ticks in window
-    net_movement: float  # Net price movement in window
+    direction: Literal["bullish", "bearish", "neutral"]
+    strength: int  # 0-3 chevrons
+    price: float
+    ema9: float
+    ema20: float
+    vwap: float
+    bid_volume: int
+    ask_volume: int
+    bid_wall_count: int
+    ask_wall_count: int
+    imbalance_ratio: float
 
 
 class MomentumCalculator:
     """
-    Calculates price momentum from recent tick data.
+    Calculates price momentum using EMA stack, VWAP, and bid/ask imbalance.
 
-    Features:
-    - Maintains rolling window of last N seconds of price ticks
-    - Calculates tick velocity (direction-weighted ticks per second)
-    - Maps velocity to chevron count (1-3)
-    - Determines direction (bullish/bearish) from net movement
+    Rules:
+    - 1 chevron: Price > EMA9 (or < EMA9 for bearish)
+    - 2 chevrons: Price > EMA9 AND Bid Wall > Ask Wall (or inverse for bearish)
+    - 3 chevrons: Price > EMA9/EMA20/VWAP AND significant volume imbalance
     """
 
     def __init__(
@@ -61,25 +48,21 @@ class MomentumCalculator:
         config: MomentumConfig | None = None,
         on_momentum_update: Callable[[MomentumData], Awaitable[None]] | None = None,
     ) -> None:
-        """
-        Initialize the momentum calculator.
-
-        Args:
-            config: Configuration for momentum calculation
-            on_momentum_update: Async callback for momentum updates
-        """
         self._config = config or MomentumConfig()
         self._on_momentum_update = on_momentum_update
 
-        # Rolling window of price ticks (deque for efficient append/pop)
-        self._ticks: deque[PriceTick] = deque()
-
-        # Current symbol being tracked
         self._current_symbol: str | None = None
+        self._price: float = 0.0
+        self._ema9: float = 0.0
+        self._ema20: float = 0.0
+        self._vwap: float = 0.0
+        self._bid_volume: int = 0
+        self._ask_volume: int = 0
+        self._bid_wall_count: int = 0
+        self._ask_wall_count: int = 0
 
-        # Last calculated momentum (to detect changes)
-        self._last_direction: Literal["bullish", "bearish"] = "bullish"
-        self._last_strength: int = 1
+        self._last_direction: Literal["bullish", "bearish", "neutral"] = "neutral"
+        self._last_strength: int = 0
 
     @property
     def config(self) -> MomentumConfig:
@@ -96,7 +79,7 @@ class MomentumCalculator:
         threshold2: float,
         threshold3: float,
     ) -> None:
-        """Update velocity thresholds for chevron mapping."""
+        """Store velocity thresholds for UI/settings compatibility."""
         self._config.velocity_threshold_1 = threshold1
         self._config.velocity_threshold_2 = threshold2
         self._config.velocity_threshold_3 = threshold3
@@ -104,120 +87,130 @@ class MomentumCalculator:
     def start_tracking(self, symbol: str) -> None:
         """Start tracking momentum for a symbol."""
         self._current_symbol = symbol.upper()
-        self._ticks.clear()
-        self._last_direction = "bullish"
-        self._last_strength = 1
+        self._price = 0.0
+        self._ema9 = 0.0
+        self._ema20 = 0.0
+        self._vwap = 0.0
+        self._bid_volume = 0
+        self._ask_volume = 0
+        self._bid_wall_count = 0
+        self._ask_wall_count = 0
+        self._last_direction = "neutral"
+        self._last_strength = 0
 
     def stop_tracking(self) -> None:
         """Stop tracking momentum."""
         self._current_symbol = None
-        self._ticks.clear()
+        self._price = 0.0
+        self._ema9 = 0.0
+        self._ema20 = 0.0
+        self._vwap = 0.0
+        self._bid_volume = 0
+        self._ask_volume = 0
+        self._bid_wall_count = 0
+        self._ask_wall_count = 0
+        self._last_direction = "neutral"
+        self._last_strength = 0
 
-    def add_tick(self, price: float, timestamp: float | None = None) -> MomentumData | None:
-        """
-        Add a new price tick and recalculate momentum.
-
-        Args:
-            price: The price of the tick
-            timestamp: Optional timestamp (uses current time if not provided)
-
-        Returns:
-            MomentumData if symbol is being tracked, None otherwise
-        """
+    def update_price(self, price: float) -> MomentumData | None:
+        """Update current price and recalculate momentum."""
         if not self._current_symbol:
             return None
-
-        # Use current time if timestamp not provided
-        ts = timestamp if timestamp is not None else time.time()
-
-        # Add new tick
-        self._ticks.append(PriceTick(price=price, timestamp=ts))
-
-        # Remove old ticks outside the window
-        self._cleanup_old_ticks(ts)
-
-        # Calculate momentum
+        self._price = price
         return self._calculate_momentum()
 
-    def _cleanup_old_ticks(self, current_time: float) -> None:
-        """Remove ticks older than the window duration."""
-        cutoff_time = current_time - self._config.window_seconds
-
-        # Pop from left (oldest) until all remaining ticks are within window
-        while self._ticks and self._ticks[0].timestamp < cutoff_time:
-            self._ticks.popleft()
-
-    def _calculate_momentum(self) -> MomentumData | None:
-        """
-        Calculate momentum from current tick window.
-
-        Returns:
-            MomentumData with direction, strength, and velocity
-        """
+    def update_emas(self, ema9: float, ema20: float) -> MomentumData | None:
+        """Update EMA values and recalculate momentum."""
         if not self._current_symbol:
             return None
+        self._ema9 = ema9
+        self._ema20 = ema20
+        return self._calculate_momentum()
 
-        tick_count = len(self._ticks)
+    def update_vwap(self, vwap: float) -> MomentumData | None:
+        """Update VWAP value and recalculate momentum."""
+        if not self._current_symbol:
+            return None
+        self._vwap = vwap
+        return self._calculate_momentum()
 
-        # Need at least 2 ticks to calculate momentum
-        if tick_count < 2:
-            return MomentumData(
-                symbol=self._current_symbol,
-                direction=self._last_direction,
-                strength=1,
-                velocity=0.0,
-                tick_count=tick_count,
-                net_movement=0.0,
-            )
+    def update_order_book(
+        self,
+        bid_volume: int,
+        ask_volume: int,
+        bid_wall_count: int,
+        ask_wall_count: int,
+    ) -> MomentumData | None:
+        """Update order book imbalance data and recalculate momentum."""
+        if not self._current_symbol:
+            return None
+        self._bid_volume = max(0, bid_volume)
+        self._ask_volume = max(0, ask_volume)
+        self._bid_wall_count = max(0, bid_wall_count)
+        self._ask_wall_count = max(0, ask_wall_count)
+        return self._calculate_momentum()
 
-        # Calculate time span of the window
-        time_span = self._ticks[-1].timestamp - self._ticks[0].timestamp
-        if time_span <= 0:
-            time_span = 0.001  # Avoid division by zero
+    def _is_significant_imbalance(self, direction: Literal["bullish", "bearish"]) -> bool:
+        """Check if the bid/ask volume imbalance is significant."""
+        if self._bid_volume <= 0 or self._ask_volume <= 0:
+            return False
 
-        # Calculate net price movement
-        net_movement = self._ticks[-1].price - self._ticks[0].price
+        if direction == "bullish":
+            ratio = self._bid_volume / self._ask_volume
+        else:
+            ratio = self._ask_volume / self._bid_volume
 
-        # Calculate direction-weighted velocity
-        # Count up moves and down moves separately
-        up_moves = 0
-        down_moves = 0
+        return ratio >= self._config.significant_imbalance_ratio
 
-        for i in range(1, len(self._ticks)):
-            price_change = self._ticks[i].price - self._ticks[i - 1].price
-            if price_change > self._config.min_price_change:
-                up_moves += 1
-            elif price_change < -self._config.min_price_change:
-                down_moves += 1
+    def _calculate_momentum(self) -> MomentumData | None:
+        """Calculate momentum from current price, EMA/VWAP, and order book data."""
+        if not self._current_symbol or self._price <= 0 or self._ema9 <= 0:
+            return None
 
-        # Direction is based on which way more ticks moved
-        # Also consider net movement for tie-breaking
-        if up_moves > down_moves:
-            direction: Literal["bullish", "bearish"] = "bullish"
-        elif down_moves > up_moves:
-            direction = "bearish"
-        elif net_movement > 0:
+        direction: Literal["bullish", "bearish", "neutral"]
+        if self._price > self._ema9:
             direction = "bullish"
-        elif net_movement < 0:
+        elif self._price < self._ema9:
             direction = "bearish"
         else:
-            direction = self._last_direction  # Keep previous direction if neutral
+            direction = "neutral"
 
-        # Calculate velocity (dominant direction ticks per second)
-        dominant_moves = up_moves if direction == "bullish" else down_moves
-        velocity = dominant_moves / time_span
-
-        # Map velocity to chevron count (strength)
-        if velocity >= self._config.velocity_threshold_3:
-            strength = 3
-        elif velocity >= self._config.velocity_threshold_2:
-            strength = 2
-        elif velocity >= self._config.velocity_threshold_1:
+        strength = 0
+        if direction == "bullish":
             strength = 1
-        else:
-            strength = 1  # Minimum of 1 chevron when tracking
+            if self._bid_wall_count > self._ask_wall_count:
+                strength = 2
+            if (
+                self._ema20 > 0
+                and self._vwap > 0
+                and self._price > self._ema20
+                and self._price > self._vwap
+                and self._is_significant_imbalance("bullish")
+            ):
+                strength = 3
+        elif direction == "bearish":
+            strength = 1
+            if self._ask_wall_count > self._bid_wall_count:
+                strength = 2
+            if (
+                self._ema20 > 0
+                and self._vwap > 0
+                and self._price < self._ema20
+                and self._price < self._vwap
+                and self._is_significant_imbalance("bearish")
+            ):
+                strength = 3
 
-        # Store for next calculation
+        if direction == "neutral":
+            strength = 0
+
+        imbalance_ratio = 0.0
+        if self._bid_volume > 0 and self._ask_volume > 0:
+            imbalance_ratio = round(self._bid_volume / self._ask_volume, 2)
+
+        if direction == self._last_direction and strength == self._last_strength:
+            return None
+
         self._last_direction = direction
         self._last_strength = strength
 
@@ -225,20 +218,16 @@ class MomentumCalculator:
             symbol=self._current_symbol,
             direction=direction,
             strength=strength,
-            velocity=velocity,
-            tick_count=tick_count,
-            net_movement=net_movement,
+            price=self._price,
+            ema9=self._ema9,
+            ema20=self._ema20,
+            vwap=self._vwap,
+            bid_volume=self._bid_volume,
+            ask_volume=self._ask_volume,
+            bid_wall_count=self._bid_wall_count,
+            ask_wall_count=self._ask_wall_count,
+            imbalance_ratio=imbalance_ratio,
         )
-
-    def get_current_momentum(self) -> MomentumData | None:
-        """Get the current momentum without adding a tick."""
-        if not self._current_symbol:
-            return None
-
-        # Cleanup old ticks first
-        self._cleanup_old_ticks(time.time())
-
-        return self._calculate_momentum()
 
 
 def serialize_momentum_data(data: MomentumData) -> dict:
@@ -248,7 +237,13 @@ def serialize_momentum_data(data: MomentumData) -> dict:
         "symbol": data.symbol,
         "direction": data.direction,
         "strength": data.strength,
-        "velocity": round(data.velocity, 2),
-        "tick_count": data.tick_count,
-        "net_movement": round(data.net_movement, 4),
+        "price": data.price,
+        "ema9": data.ema9,
+        "ema20": data.ema20,
+        "vwap": data.vwap,
+        "bid_volume": data.bid_volume,
+        "ask_volume": data.ask_volume,
+        "bid_wall_count": data.bid_wall_count,
+        "ask_wall_count": data.ask_wall_count,
+        "imbalance_ratio": data.imbalance_ratio,
     }

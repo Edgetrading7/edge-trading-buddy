@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, createContext, useContext, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
 const CAPITAL_STORAGE_KEY = 'edgeTrading_capital';
@@ -14,13 +14,65 @@ interface PositionCalculatorProps {
   onLevelsChange?: (stopLoss: number, actualEntry: number, riskPerShare: number) => void;
 }
 
+interface PositionCalculatorProviderProps extends PositionCalculatorProps {
+  children: ReactNode;
+}
+
+interface PositionCalculatorContextValue {
+  atr: number;
+  capital: string;
+  setCapital: (value: string) => void;
+  stopLoss: string;
+  setStopLoss: (value: string) => void;
+  breakoutHigh: string;
+  setBreakoutHigh: (value: string) => void;
+  actualEntry: string;
+  setActualEntry: (value: string) => void;
+  atrInterval: AtrInterval;
+  setAtrInterval: (value: AtrInterval) => void;
+  atrPeriods: string;
+  setAtrPeriods: (value: string) => void;
+  calculations: {
+    riskAmount: number;
+    riskPerShare: number;
+    positionSize: number;
+    isValid: boolean;
+  };
+  atrCalculations: {
+    halfAtrStop: number;
+    fullAtrStop: number;
+    isTooTight: boolean;
+    hasValidEntry: boolean;
+  };
+  targets: {
+    target1to1Price: number;
+    target1to1Profit: number;
+    target1to2Price: number;
+    target1to2Profit: number;
+    target18Price: number;
+    target18Profit: number;
+    hasValidTargets: boolean;
+    actualEntryNum: number;
+  };
+}
+
+const PositionCalculatorContext = createContext<PositionCalculatorContextValue | null>(null);
+
+function usePositionCalculatorContext() {
+  const context = useContext(PositionCalculatorContext);
+  if (!context) {
+    throw new Error('PositionCalculator components must be used within PositionCalculatorProvider');
+  }
+  return context;
+}
+
 /**
- * Position Calculator Panel component.
+ * Position Calculator provider.
  * Calculates position size based on risk parameters.
  * Capital is persisted to localStorage.
  * Includes ATR-based stop loss alternatives.
  */
-export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculatorProps) {
+export function PositionCalculatorProvider({ atr = 0, onLevelsChange, children }: PositionCalculatorProviderProps) {
   // Load capital from localStorage, default to 10000
   const [capital, setCapital] = useState<string>(() => {
     const stored = localStorage.getItem(CAPITAL_STORAGE_KEY);
@@ -144,16 +196,48 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
     };
   }, [actualEntry, calculations]);
 
+  const value: PositionCalculatorContextValue = {
+    atr,
+    capital,
+    setCapital,
+    stopLoss,
+    setStopLoss,
+    breakoutHigh,
+    setBreakoutHigh,
+    actualEntry,
+    setActualEntry,
+    atrInterval,
+    setAtrInterval,
+    atrPeriods,
+    setAtrPeriods,
+    calculations,
+    atrCalculations,
+    targets,
+  };
+
+  return <PositionCalculatorContext.Provider value={value}>{children}</PositionCalculatorContext.Provider>;
+}
+
+export function PositionCalculatorPrimaryPanel() {
+  const {
+    capital,
+    setCapital,
+    stopLoss,
+    setStopLoss,
+    breakoutHigh,
+    setBreakoutHigh,
+    actualEntry,
+    setActualEntry,
+    calculations,
+  } = usePositionCalculatorContext();
+
   return (
     <div className="bg-gray-900/50 border border-gray-800 rounded-lg p-4 w-72 card-hover">
-      {/* Header */}
       <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-3 font-semibold">
         Position Calculator
       </div>
 
-      {/* Input Fields */}
       <div className="space-y-3">
-        {/* Capital Input - persisted */}
         <div>
           <label className="block text-xs text-gray-400 mb-1">Capital</label>
           <div className="relative">
@@ -168,7 +252,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </div>
         </div>
 
-        {/* Stop Loss Input - red themed */}
         <div>
           <label className="block text-xs text-red-400 mb-1">Stop Loss (Low Prev)</label>
           <div className="relative">
@@ -184,7 +267,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </div>
         </div>
 
-        {/* Breakout High Input - orange themed */}
         <div>
           <label className="block text-xs text-orange-400 mb-1">Breakout High</label>
           <div className="relative">
@@ -200,7 +282,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </div>
         </div>
 
-        {/* Actual Entry Input - green themed with highlight */}
         <div>
           <label className="block text-xs text-green-400 mb-1">Actual Entry</label>
           <div className="relative">
@@ -217,12 +298,9 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         </div>
       </div>
 
-      {/* Divider */}
       <div className="border-t border-gray-700 my-4" />
 
-      {/* Calculated Values */}
       <div className="space-y-2">
-        {/* Risk (2%) */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">Risk (2%)</span>
           <span className="font-mono text-gray-300 tabular-nums">
@@ -230,7 +308,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </span>
         </div>
 
-        {/* Risk per Share */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">Risk/Share</span>
           <span className={`font-mono tabular-nums ${calculations.riskPerShare > 0 ? 'text-gray-300' : 'text-gray-600'}`}>
@@ -238,7 +315,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </span>
         </div>
 
-        {/* Position Size - large and prominent */}
         <div className={`bg-gray-800/80 border rounded-lg p-3 mt-3 ${calculations.isValid ? 'border-green-800/50' : 'border-gray-600'}`}>
           <div className="text-xs text-gray-400 text-center mb-1">Position Size</div>
           <div className={`text-3xl font-bold font-mono text-center tabular-nums value-transition ${calculations.isValid ? 'text-green-400 drop-shadow-[0_0_8px_rgba(34,197,94,0.4)]' : 'text-gray-600'}`}>
@@ -247,19 +323,33 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           <div className="text-xs text-gray-500 text-center mt-1">shares</div>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Divider */}
-      <div className="border-t border-gray-700 my-4" />
+export function PositionCalculatorAtrPanel() {
+  const {
+    atr,
+    atrInterval,
+    setAtrInterval,
+    atrPeriods,
+    setAtrPeriods,
+    atrCalculations,
+    targets,
+  } = usePositionCalculatorContext();
 
-      {/* ATR-Based Stop Loss Alternatives */}
+  return (
+    <div className="bg-gray-900/50 border border-gray-800 rounded-lg p-4 w-72 card-hover">
+      <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-3 font-semibold">
+        ATR + Targets
+      </div>
+
       <div className="space-y-3">
-        {/* ATR Configuration */}
         <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-2">
           ATR Configuration
         </div>
 
         <div className="flex gap-2">
-          {/* Time Interval Dropdown */}
           <div className="flex-1">
             <label className="block text-xs text-gray-400 mb-1">Interval</label>
             <select
@@ -275,7 +365,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
             </select>
           </div>
 
-          {/* Number of Periods Input */}
           <div className="flex-1">
             <label className="block text-xs text-gray-400 mb-1">Periods</label>
             <input
@@ -290,7 +379,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </div>
         </div>
 
-        {/* Current ATR Display */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">Current ATR</span>
           <span className={`font-mono tabular-nums ${atr > 0 ? 'text-yellow-400' : 'text-gray-600'}`}>
@@ -298,15 +386,12 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </span>
         </div>
 
-        {/* Divider */}
         <div className="border-t border-gray-700 my-2" />
 
-        {/* ATR-Based Stops Header */}
         <div className="text-center text-xs text-gray-500 uppercase tracking-wider">
           ATR-Based Stops
         </div>
 
-        {/* 0.5 ATR Stop */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">0.5 ATR Stop</span>
           <span className={`font-mono tabular-nums ${atrCalculations.hasValidEntry && atr > 0 ? 'text-orange-400' : 'text-gray-600'}`}>
@@ -314,7 +399,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </span>
         </div>
 
-        {/* 1.0 ATR Stop */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">1.0 ATR Stop</span>
           <span className={`font-mono tabular-nums ${atrCalculations.hasValidEntry && atr > 0 ? 'text-orange-400' : 'text-gray-600'}`}>
@@ -322,7 +406,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </span>
         </div>
 
-        {/* Warning if stop loss is tighter than 0.5 ATR */}
         {atrCalculations.isTooTight && (
           <div className="flex items-center gap-2 bg-yellow-900/30 border border-yellow-700 rounded p-2 mt-2">
             <AlertTriangle className="w-4 h-4 text-yellow-500 flex-shrink-0" />
@@ -333,17 +416,13 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         )}
       </div>
 
-      {/* Divider */}
       <div className="border-t border-gray-700 my-4" />
 
-      {/* Targets Panel */}
       <div className="space-y-2">
-        {/* Targets Header with actual entry price */}
         <div className="text-center text-xs text-gray-500 uppercase tracking-wider mb-2">
           Targets (from ${targets.actualEntryNum > 0 ? targets.actualEntryNum.toFixed(2) : '0.00'})
         </div>
 
-        {/* 1:1 Target */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">1:1 Target</span>
           <div className="text-right">
@@ -356,7 +435,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </div>
         </div>
 
-        {/* 1:2 Target */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">1:2 Target</span>
           <div className="text-right">
@@ -369,7 +447,6 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
           </div>
         </div>
 
-        {/* $0.18 Target */}
         <div className="flex justify-between items-center">
           <span className="text-xs text-gray-400">$0.18 Target</span>
           <div className="text-right">
@@ -383,5 +460,19 @@ export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculat
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Backward-compatible full panel rendering.
+ */
+export function PositionCalculator({ atr = 0, onLevelsChange }: PositionCalculatorProps) {
+  return (
+    <PositionCalculatorProvider atr={atr} onLevelsChange={onLevelsChange}>
+      <div className="flex flex-col gap-4">
+        <PositionCalculatorPrimaryPanel />
+        <PositionCalculatorAtrPanel />
+      </div>
+    </PositionCalculatorProvider>
   );
 }

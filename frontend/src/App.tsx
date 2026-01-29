@@ -8,7 +8,11 @@ import { Level2Ladder } from './components/Level2Ladder';
 import { DepthScanner } from './components/DepthScanner';
 import { VwapIndicator } from './components/VwapIndicator';
 import { EmaColumn } from './components/EmaColumn';
-import { PositionCalculator } from './components/PositionCalculator';
+import {
+  PositionCalculatorProvider,
+  PositionCalculatorPrimaryPanel,
+  PositionCalculatorAtrPanel,
+} from './components/PositionCalculator';
 import { ReferenceData } from './components/ReferenceData';
 import { TradingViewPlaceholder } from './components/TradingViewPlaceholder';
 import { Legend } from './components/Legend';
@@ -103,12 +107,6 @@ function App() {
           isMockMode={isMockMode}
         />
 
-        {/* Alert Banners - for walls and iceberg formations */}
-        <AlertBanner
-          largeOrderAlert={largeOrderAlert}
-          stackedWallAlert={stackedWallAlert}
-        />
-
         {/* Price Crossing Alert Banner */}
         <PriceCrossingAlertBanner alert={priceCrossingAlert} />
 
@@ -116,6 +114,29 @@ function App() {
         <div className="w-full">
           {marketData ? (
             <div className="space-y-4 animate-fade-in-up">
+              {/* Main Level 2 Ladder */}
+              <Level2Ladder
+                bidLevels={marketData.bid_levels}
+                askLevels={marketData.ask_levels}
+                bidPrice={marketData.bid_price}
+                askPrice={marketData.ask_price}
+                spread={marketData.spread}
+                numLevels={15}
+              />
+
+              {/* Depth Scanner - deeper order book view */}
+              <DepthScanner
+                bidLevels={marketData.deep_bid_levels}
+                askLevels={marketData.deep_ask_levels}
+                numLevels={50}
+              />
+
+              {/* Alert Banners - for walls and iceberg formations */}
+              <AlertBanner
+                largeOrderAlert={largeOrderAlert}
+                stackedWallAlert={stackedWallAlert}
+              />
+
               {/* Symbol tracking indicator */}
               <div className="text-center">
                 <p className="text-gray-500 text-xs tracking-wider uppercase">
@@ -140,49 +161,49 @@ function App() {
                 </p>
               </div>
 
-              {/* Main Level 2 Ladder */}
-              <Level2Ladder
-                bidLevels={marketData.bid_levels}
-                askLevels={marketData.ask_levels}
-                bidPrice={marketData.bid_price}
-                askPrice={marketData.ask_price}
-                spread={marketData.spread}
-                numLevels={15}
-              />
+              {/* Three-column grid aligned under wall bars and price */}
+              <PositionCalculatorProvider
+                atr={marketData.indicators.atr}
+                onLevelsChange={updatePriceLevels}
+              >
+                <div className="w-full grid grid-cols-3 gap-4 items-start mt-2">
+                  {/* Left column - flush with BID WALL left edge */}
+                  <div className="justify-self-start">
+                    <PositionCalculatorPrimaryPanel />
+                  </div>
 
-              {/* Depth Scanner - deeper order book view */}
-              <DepthScanner
-                bidLevels={marketData.deep_bid_levels}
-                askLevels={marketData.deep_ask_levels}
-                numLevels={50}
-              />
+                  {/* Center column - stacked and centered under price display */}
+                  <div className="justify-self-center flex flex-col items-center gap-4">
+                    <EmaColumn
+                      currentPrice={marketData.current_price}
+                      ema9={marketData.indicators.ema9}
+                      ema20={marketData.indicators.ema20}
+                      vwap={marketData.indicators.vwap}
+                    />
+                    <ReferenceData
+                      first15mOpen={marketData.indicators.first_15m_open}
+                      first15mClose={marketData.indicators.first_15m_close}
+                    />
+                  </div>
+
+                  {/* Right column - flush with ASK WALL right edge */}
+                  <div className="justify-self-end">
+                    <PositionCalculatorAtrPanel />
+                  </div>
+                </div>
+              </PositionCalculatorProvider>
+
+              {/* TradingView charts */}
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <TradingViewPlaceholder height={420} />
+                <TradingViewPlaceholder height={420} />
+              </div>
 
               {/* VWAP Indicator - below depth scanner */}
               <VwapIndicator
                 currentPrice={marketData.current_price}
                 vwap={marketData.indicators.vwap}
               />
-
-              {/* EMA Column, Position Calculator, and Reference Data - side by side */}
-              <div className="flex justify-center gap-4 flex-wrap">
-                <EmaColumn
-                  currentPrice={marketData.current_price}
-                  ema9={marketData.indicators.ema9}
-                  ema20={marketData.indicators.ema20}
-                  vwap={marketData.indicators.vwap}
-                />
-                <PositionCalculator
-                  atr={marketData.indicators.atr}
-                  onLevelsChange={updatePriceLevels}
-                />
-                <ReferenceData
-                  first15mOpen={marketData.indicators.first_15m_open}
-                  first15mClose={marketData.indicators.first_15m_close}
-                />
-              </div>
-
-              {/* TradingView Chart Placeholder */}
-              <TradingViewPlaceholder height={200} />
             </div>
           ) : (
             <LoadingState

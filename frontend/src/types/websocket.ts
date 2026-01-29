@@ -13,8 +13,8 @@ export interface Level2Entry {
 
 // Momentum data
 export interface MomentumData {
-  direction: 'bullish' | 'bearish';
-  strength: 1 | 2 | 3;
+  direction: 'bullish' | 'bearish' | 'neutral';
+  strength: 0 | 1 | 2 | 3;
 }
 
 // Market indicators
